@@ -1,0 +1,21 @@
+# Environment variables and credentials
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+credentials*.json
+
+# Dependencies
+node_modules/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
