@@ -1,6 +1,6 @@
 # SuqFlow (ሱቅፍሎው)
 
-Small Business Inventory and Sales Management System.
+Small Business Inventory and Sales Management System for Ethiopian local shops.
 
 ## Technology Stack
 
@@ -12,32 +12,65 @@ Small Business Inventory and Sales Management System.
 
 ```text
 SuqFlow/
-├── frontend/
-│   ├── pages/         # HTML views
-│   ├── css/           # Stylesheets
-│   ├── js/            # Client-side scripts
-│   ├── components/    # Reusable UI components
-│   └── assets/        # Images, icons, and static media
-├── backend/
-│   ├── config/        # Database and environment configuration
-│   ├── routes/        # Express route definitions
-│   ├── controllers/   # Request handlers
-│   ├── models/        # Data access layer
-│   ├── middleware/    # Express middleware
-│   ├── app.js         # Express application setup
-│   └── server.js      # HTTP server entry point
+├── client/
+│   ├── index.html          # Public entry page
+│   ├── assets/
+│   │   ├── images/
+│   │   │   ├── logo/
+│   │   │   ├── home/
+│   │   │   └── products/
+│   │   ├── icons/
+│   │   └── fonts/
+│   ├── pages/
+│   │   ├── owner/
+│   │   ├── cashier/
+│   │   └── supplier-manager/
+│   ├── css/
+│   │   ├── base/           # Global base styles (styles.css)
+│   │   ├── layout/
+│   │   ├── components/
+│   │   └── pages/
+│   ├── js/
+│   │   ├── main.js         # Frontend entry script
+│   │   ├── config/
+│   │   ├── auth/
+│   │   ├── components/
+│   │   ├── owner/
+│   │   ├── cashier/
+│   │   ├── supplier-manager/
+│   │   └── services/
+│   └── README.md
+├── server/
+│   ├── src/
+│   │   ├── app.js          # Express application setup
+│   │   └── server.js       # HTTP server entry point
+│   ├── config/
+│   │   └── db.js           # MySQL connection pool
+│   ├── routes/
+│   ├── controllers/
+│   ├── services/
+│   ├── models/
+│   ├── middleware/
+│   ├── validators/
+│   ├── utils/
+│   ├── tests/
+│   ├── .env.example        # Environment variable template
+│   ├── package.json        # Server package manifest (ES Modules)
+│   └── README.md
 ├── database/
-│   └── schema.sql     # MySQL database schema
-├── .env.example       # Environment variable template
-├── .gitignore         # Git ignore rules
-├── LICENSE            # Repository license
-├── README.md          # Project documentation
-└── package.json       # Node.js package manifest (ES Modules)
+│   ├── schema.sql          # MySQL database schema
+│   └── migrations/
+├── docs/                   # Project documentation
+├── design/                 # UI/UX design assets
+├── .gitignore
+├── LICENSE
+├── package.json            # Root workspace manifest
+└── README.md
 ```
 
 ## Setup
 
-1. Copy `.env.example` to `.env` and fill in your local MySQL credentials.
+1. Copy `server/.env.example` to `server/.env` and fill in your local MySQL credentials.
 2. Install dependencies:
    ```bash
    npm install
@@ -47,3 +80,8 @@ SuqFlow/
    ```bash
    npm run dev
    ```
+5. Open `http://localhost:3000` in your browser (API health check: `http://localhost:3000/api/health`).
+
+## Current Status
+
+This repository has been restructured into the target `client/` and `server/` layout while preserving all existing code and history. Planned items not yet present in this repository (not created as empty placeholders) include role pages, `client/login.html`, `client/css/responsive.css`, `database/seed.sql`, `docs/*.md`, and `design/stitch_suqflow_management_system_ui_ux.zip`.

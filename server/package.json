@@ -1,0 +1,26 @@
+{
+  "name": "suqflow-server",
+  "version": "1.0.0",
+  "description": "SuqFlow (ሱቅፍሎው) — Express API and MySQL Backend",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test"
+  },
+  "keywords": [
+    "suqflow",
+    "inventory",
+    "sales",
+    "pos",
+    "express",
+    "mysql"
+  ],
+  "license": "SEE LICENSE IN ../LICENSE",
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "mysql2": "^3.11.0"
+  }
+}

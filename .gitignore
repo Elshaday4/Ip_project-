@@ -1,5 +1,6 @@
 # Environment variables and credentials
 .env
+server/.env
 .env.local
 .env.*.local
 *.pem
@@ -8,11 +9,16 @@ credentials*.json
 
 # Dependencies
 node_modules/
+server/node_modules/
 
 # Logs
 logs/
 *.log
 npm-debug.log*
+
+# Build and coverage artifacts
+dist/
+coverage/
 
 # OS and editor files
 .DS_Store
