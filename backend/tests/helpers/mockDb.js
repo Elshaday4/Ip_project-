@@ -458,10 +458,21 @@ export function createMockPool() {
       return [[{ total: applyWhere(state.tables.sales, sql, params).length }]];
     }
     if (upper.startsWith('SELECT') && upper.includes('FROM SALES')) {
-      const enriched = applyWhere(state.tables.sales, sql, params).map((s) => {
+      const fromSalesIdx = upper.indexOf('FROM SALES');
+      const outerSql = sql.slice(fromSalesIdx);
+      const enriched = applyWhere(state.tables.sales, outerSql, params).map((s) => {
         const u = state.tables.users.find((x) => x.id === s.cashier_id);
         const cu = state.tables.users.find((x) => x.id === s.cancelled_by);
-        return { ...s, cashier_name: u?.full_name || null, cancelled_by_name: cu?.full_name || null };
+        const activeAllocs = state.tables.payment_allocations.filter((pa) => pa.sale_id === s.id && pa.status === 'COMPLETED');
+        const sumMethod = (m) => round2(activeAllocs.filter((pa) => pa.method === m).reduce((a, pa) => a + Number(pa.amount), 0));
+        return {
+          ...s,
+          cashier_name: u?.full_name || null,
+          cancelled_by_name: cu?.full_name || null,
+          cash_amount: sumMethod('CASH'),
+          bank_amount: sumMethod('BANK'),
+          borrow_amount: sumMethod('BORROW'),
+        };
       });
       enriched.sort((a, b) => b.id - a.id);
       return [applyLimitOffset(enriched, sql, params)];

@@ -3,14 +3,187 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SuqFlow (ሱቅፍሎው)</title>
-  <link rel="stylesheet" href="./css/base/styles.css" />
+  <title>SuqFlow (ሱቅፍሎው) — Small Business Inventory &amp; Sales Management</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Noto+Sans+Ethiopic:wght@400;600;700&family=Radio+Canada+Big:wght@400;500;600;700&family=Red+Hat+Text:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base/styles.css" />
+  <link rel="stylesheet" href="/css/components/components.css" />
+  <link rel="stylesheet" href="/css/pages/home.css" />
 </head>
-<body>
-  <main id="app">
-    <h1>SuqFlow (ሱቅፍሎው)</h1>
-    <p>Small Business Inventory and Sales Management System</p>
-  </main>
-  <script src="./js/main.js"></script>
+<body class="home-page">
+  <div class="home-container">
+    <!-- Top Pill Navbar -->
+    <header class="home-navbar">
+      <nav class="nav-pill-group" aria-label="Main navigation">
+        <a href="/index.html" class="nav-pill-link active">Home</a>
+        <a href="/login.html" class="nav-pill-link">POS</a>
+        <a href="/login.html" class="nav-pill-link">Stock</a>
+        <a href="/login.html" class="nav-pill-link">Owner</a>
+      </nav>
+
+      <div class="brand-pill">
+        <div class="brand-pill-left">
+          <img src="/assets/images/logo/suqflow-logo.png" alt="SuqFlow Logo" />
+          <span>SuqFlow</span>
+          <span class="am">ሱቅፍሎው</span>
+        </div>
+        <span class="brand-pill-branch">
+          <span class="material-symbols-outlined" style="font-size:15px">storefront</span>
+          Bole Branch &bull; ETB
+        </span>
+      </div>
+
+      <div class="home-nav-right">
+        <button type="button" class="btn btn-icon" data-theme-toggle aria-label="Toggle theme">
+          <span class="material-symbols-outlined">dark_mode</span>
+        </button>
+        <a href="/login.html" class="home-signin-btn">
+          Sign In
+          <span class="material-symbols-outlined" style="font-size:18px">arrow_forward</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Main Split Layout -->
+    <main class="home-grid">
+      <section class="home-left">
+        <!-- 3 Role Cards -->
+        <div class="role-cards-row">
+          <article class="role-feature-card">
+            <div class="role-card-top">
+              <span>CASHIER</span>
+              <span class="accent">Fast Scan</span>
+            </div>
+            <div class="role-card-mid">
+              <div class="role-card-icon-row">
+                <div class="role-card-circle">
+                  <span class="material-symbols-outlined">point_of_sale</span>
+                </div>
+                <div>
+                  <h3>Fast POS</h3>
+                  <p>Multi-product ETB register</p>
+                </div>
+              </div>
+            </div>
+            <a href="/login.html" class="role-card-btn">Open POS</a>
+          </article>
+
+          <article class="role-feature-card">
+            <div class="role-card-top">
+              <span>OWNER</span>
+              <span class="accent">Live P&amp;L</span>
+            </div>
+            <div class="role-card-mid">
+              <h3 class="mono tabular">ETB Reports</h3>
+              <p>Revenue, net profit, debts &amp; shifts</p>
+            </div>
+            <a href="/login.html" class="role-card-btn">Analytics</a>
+          </article>
+
+          <article class="role-feature-card">
+            <div class="role-card-top">
+              <span>SUPPLIER</span>
+              <span class="accent">Alerts</span>
+            </div>
+            <div class="role-card-mid">
+              <h3>Auto Restock</h3>
+              <p>Product IN/OUT &amp; supplier POs</p>
+            </div>
+            <a href="/login.html" class="role-card-btn">Restock</a>
+          </article>
+        </div>
+
+        <!-- Stacked Hero Headline -->
+        <div class="hero-copy">
+          <div class="hero-pill-line">Manage every counter</div>
+          <div class="hero-pill-line">stockroom &amp; shift</div>
+          <div class="hero-pill-line highlight">in one place.</div>
+
+          <p class="hero-desc">
+            Built for Ethiopian retail shops&mdash;track daily ETB sales, split Cash/Bank/Borrow payments, monitor shelf stock, and coordinate staff from a single unified command center.
+          </p>
+
+          <div class="feature-chips">
+            <span class="feature-chip">
+              <span class="material-symbols-outlined" style="font-size:15px">payments</span>
+              ETB Only
+            </span>
+            <span class="feature-chip">
+              <span class="material-symbols-outlined" style="font-size:15px">call_split</span>
+              Split Payments
+            </span>
+            <span class="feature-chip soft">
+              <span class="material-symbols-outlined" style="font-size:15px">verified_user</span>
+              3 Role Dashboards
+            </span>
+            <span class="feature-chip">
+              <span class="material-symbols-outlined" style="font-size:15px">shield</span>
+              Role Access
+            </span>
+            <span class="feature-chip">
+              <span class="material-symbols-outlined" style="font-size:15px">monitoring</span>
+              Audit Logs
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Hero Photo Card -->
+      <section class="home-hero-card">
+        <img src="/assets/images/home/hero-market.png" alt="Ethiopian retail shop counter" class="hero-photo" />
+        <div class="home-hero-overlay">
+          <div class="telemetry-box">
+            <div class="telemetry-head">
+              <span>SuqFlow Live Workspace</span>
+              <span class="online-badge">
+                <span style="width:7px;height:7px;border-radius:999px;background:currentColor;display:inline-block"></span>
+                Online
+              </span>
+            </div>
+            <div class="telemetry-stats">
+              <div class="telemetry-stat">
+                <div class="t-label">Roles</div>
+                <div class="t-val">3</div>
+              </div>
+              <div class="telemetry-stat">
+                <div class="t-label">Payments</div>
+                <div class="t-val">4 Modes</div>
+              </div>
+              <div class="telemetry-stat">
+                <div class="t-label">Security</div>
+                <div class="t-val accent">JWT</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="floating-revenue-pill">
+            <span class="material-symbols-outlined" style="color:#16a34a">trending_up</span>
+            ETB &bull; Real-Time Ledger
+          </div>
+
+          <div class="hero-bottom">
+            <div class="flex items-center gap-3">
+              <div class="hero-slide-dots">
+                <button type="button" class="slide-dot active" data-slide="0">01</button>
+                <button type="button" class="slide-dot" data-slide="1">02</button>
+                <button type="button" class="slide-dot" data-slide="2">03</button>
+              </div>
+              <div class="hero-bottom-text">
+                <h3 id="hero-slide-title">Bole Main Counter</h3>
+                <p id="hero-slide-desc">Real-time multi-product billing, split Cash/Bank/Borrow payments, and instant receipt logging.</p>
+              </div>
+            </div>
+            <a href="/login.html" id="hero-slide-cta" class="hero-launch-btn">
+              <span class="material-symbols-outlined" style="font-size:18px">point_of_sale</span>
+              <span class="cta-text">Launch Live POS</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="/js/main.js"></script>
 </body>
 </html>

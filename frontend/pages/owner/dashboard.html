@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Owner Dashboard — SuqFlow (ሱቅፍሎው)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Noto+Sans+Ethiopic:wght@400;600;700&family=Radio+Canada+Big:wght@400;500;600;700&family=Red+Hat+Text:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base/styles.css" />
+  <link rel="stylesheet" href="/css/layout/shell.css" />
+  <link rel="stylesheet" href="/css/components/components.css" />
+  <link rel="stylesheet" href="/css/pages/owner.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+    <!-- Fixed 260px Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <img src="/assets/images/logo/suqflow-logo.png" alt="SuqFlow" />
+        <div class="sidebar-brand-title">
+          SuqFlow <span class="am">ሱቅፍሎው</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="owner-nav" aria-label="Owner navigation">
+        <button type="button" class="nav-item active" data-view="overview">
+          <span class="nav-item-left"><span class="material-symbols-outlined">grid_view</span>Overview</span>
+        </button>
+        <button type="button" class="nav-item" data-view="users">
+          <span class="nav-item-left"><span class="material-symbols-outlined">group</span>User Management</span>
+        </button>
+        <button type="button" class="nav-item" data-view="products">
+          <span class="nav-item-left"><span class="material-symbols-outlined">inventory_2</span>Products</span>
+        </button>
+        <button type="button" class="nav-item" data-view="inventory">
+          <span class="nav-item-left"><span class="material-symbols-outlined">warehouse</span>Inventory</span>
+        </button>
+        <button type="button" class="nav-item" data-view="customers">
+          <span class="nav-item-left"><span class="material-symbols-outlined">groups</span>Customers</span>
+        </button>
+        <button type="button" class="nav-item" data-view="sales">
+          <span class="nav-item-left"><span class="material-symbols-outlined">receipt_long</span>Sales History</span>
+        </button>
+        <button type="button" class="nav-item" data-view="debts">
+          <span class="nav-item-left"><span class="material-symbols-outlined">account_balance_wallet</span>Debt Management</span>
+        </button>
+        <button type="button" class="nav-item" data-view="expenses">
+          <span class="nav-item-left"><span class="material-symbols-outlined">payments</span>Expenses</span>
+        </button>
+        <button type="button" class="nav-item" data-view="requests">
+          <span class="nav-item-left"><span class="material-symbols-outlined">shopping_cart_checkout</span>Requests</span>
+          <span id="pending-requests-badge" class="nav-badge hidden">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="reports">
+          <span class="nav-item-left"><span class="material-symbols-outlined">analytics</span>Business Reports</span>
+        </button>
+        <button type="button" class="nav-item" data-view="audit">
+          <span class="nav-item-left"><span class="material-symbols-outlined">history</span>Audit Logs</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" id="logout-btn" class="btn-logout-sidebar">
+          <span class="material-symbols-outlined">logout</span>
+          Logout
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="app-main">
+      <header class="topbar">
+        <div class="flex items-center gap-3">
+          <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open menu">
+            <span class="material-symbols-outlined">menu</span>
+          </button>
+          <div class="topbar-title">
+            <h1 id="page-title">Business Overview</h1>
+            <p id="user-meta">Loading account...</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <span id="profit-status-pill" class="badge badge-success hidden"></span>
+          <button type="button" id="notif-btn" class="btn btn-icon" aria-label="Notifications">
+            <span class="material-symbols-outlined">notifications</span>
+            <span id="notif-badge" class="icon-badge-dot hidden">0</span>
+          </button>
+          <button type="button" class="btn btn-icon" data-theme-toggle aria-label="Toggle theme">
+            <span class="material-symbols-outlined">dark_mode</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="page-content" id="owner-view">
+        <div class="empty-state"><p>Loading dashboard...</p></div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="/js/owner/dashboard.js"></script>
+</body>
+</html>

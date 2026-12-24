@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as productController from '../controllers/product.controller.js';
 import { authenticate, authorize } from '../middleware/auth.js';
-import { handleValidationErrors } from '../middleware/validate.js';
+import { handleValidationErrors, validateIdParam } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ROLES } from '../config/constants.js';
 import { createProductValidator, updateProductValidator } from '../validators/product.validator.js';
@@ -9,6 +9,7 @@ import { createProductValidator, updateProductValidator } from '../validators/pr
 const router = Router();
 
 router.use(authenticate);
+router.param('id', validateIdParam);
 
 router.get('/', asyncHandler(productController.list));
 router.get('/low-stock', asyncHandler(productController.lowStock));

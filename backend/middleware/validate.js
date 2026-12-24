@@ -17,4 +17,15 @@ export function handleValidationErrors(req, _res, next) {
   return next();
 }
 
+/**
+ * Validates that route parameter `id` is a positive integer.
+ */
+export function validateIdParam(_req, _res, next, value) {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num <= 0 || String(num) !== String(value).trim()) {
+    return next(badRequest('Invalid ID parameter. Must be a positive integer.', null, 'INVALID_ID'));
+  }
+  return next();
+}
+
 export default handleValidationErrors;

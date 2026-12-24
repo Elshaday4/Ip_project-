@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — SuqFlow (ሱቅፍሎው)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Noto+Sans+Ethiopic:wght@400;600;700&family=Radio+Canada+Big:wght@400;500;600;700&family=Red+Hat+Text:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base/styles.css" />
+  <link rel="stylesheet" href="/css/components/components.css" />
+  <link rel="stylesheet" href="/css/pages/login.css" />
+</head>
+<body>
+  <div class="login-shell">
+    <!-- Left Brand Panel -->
+    <aside class="login-left">
+      <div class="login-brand">
+        <img src="/assets/images/logo/suqflow-logo.png" alt="SuqFlow Logo" />
+        <div class="login-brand-text">
+          <h2>Suq<span class="flow">Flow</span></h2>
+          <span class="am">ሱቅፍሎው</span>
+        </div>
+      </div>
+
+      <div class="login-left-hero">
+        <h1>Everything Your Business Needs &mdash; <span class="accent">In One Place.</span></h1>
+        <p>Sign in once with your assigned username or email. SuqFlow automatically detects your role and opens your tailored store workspace.</p>
+
+        <div class="login-features">
+          <div class="login-feature">
+            <div class="login-feature-icon"><span class="material-symbols-outlined">inventory_2</span></div>
+            <div>
+              <h4>Smart Inventory Management</h4>
+              <p>Real-time stock levels, low-stock alerts, and Product IN/OUT tracking.</p>
+            </div>
+          </div>
+          <div class="login-feature">
+            <div class="login-feature-icon"><span class="material-symbols-outlined">trending_up</span></div>
+            <div>
+              <h4>Real-Time Sales Insights</h4>
+              <p>Monitor daily ETB revenue, net profit, and Borrow IDs.</p>
+            </div>
+          </div>
+          <div class="login-feature">
+            <div class="login-feature-icon"><span class="material-symbols-outlined">bolt</span></div>
+            <div>
+              <h4>Simple Business Operations</h4>
+              <p>Built for Ethiopian kiosks, shops, and retail teams.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="login-left-footer">
+        SuqFlow (<span class="ethiopic">ሱቅፍሎው</span>) &bull; Automatic Role Routing
+      </div>
+    </aside>
+
+    <!-- Right Form Panel -->
+    <main class="login-right">
+      <div class="login-right-top">
+        <a href="/index.html" class="login-back-link">
+          <span class="material-symbols-outlined" style="font-size:18px">arrow_back</span>
+          Back to Home
+        </a>
+        <button type="button" class="btn btn-icon" data-theme-toggle aria-label="Toggle theme">
+          <span class="material-symbols-outlined">dark_mode</span>
+        </button>
+      </div>
+
+      <section class="login-card">
+        <div class="login-card-logo">
+          <img src="/assets/images/logo/suqflow-logo.png" alt="SuqFlow" />
+          <div>
+            <div style="font-family:var(--font-display);font-weight:700;font-size:17px">SuqFlow</div>
+            <div class="ethiopic text-sm text-muted">ሱቅፍሎው</div>
+          </div>
+        </div>
+
+        <h1>Welcome Back</h1>
+        <p class="subtitle">Enter your username or email and password to access your dashboard.</p>
+
+        <div id="login-error" class="status-banner error hidden" role="alert"></div>
+
+        <form id="login-form" novalidate>
+          <div class="form-group">
+            <label for="username" class="form-label">Username or Email</label>
+            <div class="input-with-icon">
+              <span class="material-symbols-outlined left">badge</span>
+              <input id="username" name="username" type="text" class="form-control" placeholder="e.g. owner, cashier1, manager1" autocomplete="username" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="password" class="form-label">Password</label>
+            <div class="input-with-icon password-wrap">
+              <span class="material-symbols-outlined left">lock</span>
+              <input id="password" name="password" type="password" class="form-control" placeholder="Enter your password" autocomplete="current-password" required style="padding-right:40px" />
+              <button type="button" id="toggle-password" class="password-toggle" aria-label="Show password">
+                <span class="material-symbols-outlined">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="login-options">
+            <label class="flex items-center gap-2" style="cursor:pointer">
+              <input type="checkbox" id="remember-me" />
+              <span>Remember me</span>
+            </label>
+            <span>Auto-role detection</span>
+          </div>
+
+          <button type="submit" id="login-submit" class="btn btn-primary login-submit-btn">
+            <span>Login to Workspace</span>
+            <span class="material-symbols-outlined">arrow_forward</span>
+          </button>
+        </form>
+      </section>
+
+      <div class="login-right-footer">
+        Need help? Contact your shop Owner or administrator to create or reset your account.
+      </div>
+    </main>
+  </div>
+  <script type="module" src="/js/auth/login.js"></script>
+</body>
+</html>

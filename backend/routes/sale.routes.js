@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as saleController from '../controllers/sale.controller.js';
 import { authenticate, authorize } from '../middleware/auth.js';
-import { handleValidationErrors } from '../middleware/validate.js';
+import { handleValidationErrors, validateIdParam } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ROLES } from '../config/constants.js';
 import { cancelSaleValidator, createSaleValidator } from '../validators/sale.validator.js';
@@ -9,6 +9,7 @@ import { cancelSaleValidator, createSaleValidator } from '../validators/sale.val
 const router = Router();
 
 router.use(authenticate, authorize(ROLES.OWNER, ROLES.CASHIER));
+router.param('id', validateIdParam);
 
 router.get('/', asyncHandler(saleController.list));
 router.get('/receipt/:receiptNumber', asyncHandler(saleController.getByReceipt));

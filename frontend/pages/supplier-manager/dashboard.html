@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventory Hub — SuqFlow (ሱቅፍሎው)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Noto+Sans+Ethiopic:wght@400;600;700&family=Radio+Canada+Big:wght@400;500;600;700&family=Red+Hat+Text:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base/styles.css" />
+  <link rel="stylesheet" href="/css/layout/shell.css" />
+  <link rel="stylesheet" href="/css/components/components.css" />
+</head>
+<body>
+  <div class="role-shell">
+    <!-- Top Header Bar -->
+    <header class="role-topbar">
+      <div class="role-topbar-brand">
+        <img src="/assets/images/logo/suqflow-logo.png" alt="SuqFlow" />
+        <div class="role-topbar-meta">
+          <h1>Inventory Hub</h1>
+          <p id="manager-meta">Supplier Manager &bull; Loading...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span id="alert-summary-pill" class="badge badge-warning hidden"></span>
+        <button type="button" id="notif-btn" class="btn btn-icon btn-icon-dark" aria-label="Notifications">
+          <span class="material-symbols-outlined">notifications</span>
+          <span id="notif-badge" class="icon-badge-dot hidden">0</span>
+        </button>
+        <button type="button" class="btn btn-icon btn-icon-dark" data-theme-toggle aria-label="Toggle theme">
+          <span class="material-symbols-outlined">dark_mode</span>
+        </button>
+        <button type="button" id="logout-btn" class="role-logout-btn">
+          <span class="material-symbols-outlined" style="font-size:18px">logout</span>
+          Logout
+        </button>
+      </div>
+    </header>
+
+    <!-- Sub Navigation Bar -->
+    <nav class="role-subbar" id="manager-nav">
+      <button type="button" class="role-nav-pill active" data-view="overview">Overview</button>
+      <button type="button" class="role-nav-pill" data-view="product-in">Product IN (Restock)</button>
+      <button type="button" class="role-nav-pill" data-view="product-out">Product OUT</button>
+      <button type="button" class="role-nav-pill" data-view="suppliers">Suppliers</button>
+      <button type="button" class="role-nav-pill" data-view="movements">Stock Movements</button>
+      <button type="button" class="role-nav-pill" data-view="requests">Product Requests</button>
+      <button type="button" class="role-nav-pill" data-view="alerts">Inventory &amp; Alerts</button>
+    </nav>
+
+    <main class="page-content" id="manager-view">
+      <div class="empty-state"><p>Loading inventory hub...</p></div>
+    </main>
+  </div>
+  <script type="module" src="/js/supplier-manager/dashboard.js"></script>
+</body>
+</html>

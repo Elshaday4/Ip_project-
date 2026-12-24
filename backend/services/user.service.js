@@ -65,6 +65,10 @@ export async function updateUser(id, payload, actor, meta = {}) {
     throw badRequest('You cannot deactivate your own account');
   }
 
+  if (existing.role === ROLES.OWNER && payload.role && payload.role !== ROLES.OWNER) {
+    throw badRequest('Cannot demote an OWNER account');
+  }
+
   const updates = {};
   if (payload.full_name !== undefined) updates.full_name = payload.full_name.trim();
   if (payload.email !== undefined) updates.email = payload.email ? payload.email.trim().toLowerCase() : null;

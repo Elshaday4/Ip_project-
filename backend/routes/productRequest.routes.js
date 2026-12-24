@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as productRequestController from '../controllers/productRequest.controller.js';
 import { authenticate, authorize } from '../middleware/auth.js';
-import { handleValidationErrors } from '../middleware/validate.js';
+import { handleValidationErrors, validateIdParam } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ROLES } from '../config/constants.js';
 import {
@@ -12,6 +12,7 @@ import {
 const router = Router();
 
 router.use(authenticate);
+router.param('id', validateIdParam);
 
 router.get('/', asyncHandler(productRequestController.list));
 router.get('/:id', asyncHandler(productRequestController.getById));

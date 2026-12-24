@@ -127,7 +127,10 @@ export async function findAll(
   const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const countRows = await query(`SELECT COUNT(*) AS total FROM sales s ${whereClause}`, params, connection);
   const rows = await query(
-    `SELECT s.*, u.full_name AS cashier_name
+    `SELECT s.*, u.full_name AS cashier_name,
+            COALESCE((SELECT SUM(pa.amount) FROM payment_allocations pa WHERE pa.sale_id = s.id AND pa.method = 'CASH' AND pa.status = 'COMPLETED'), 0) AS cash_amount,
+            COALESCE((SELECT SUM(pa.amount) FROM payment_allocations pa WHERE pa.sale_id = s.id AND pa.method = 'BANK' AND pa.status = 'COMPLETED'), 0) AS bank_amount,
+            COALESCE((SELECT SUM(pa.amount) FROM payment_allocations pa WHERE pa.sale_id = s.id AND pa.method = 'BORROW' AND pa.status = 'COMPLETED'), 0) AS borrow_amount
      FROM sales s
      JOIN users u ON u.id = s.cashier_id
      ${whereClause}
