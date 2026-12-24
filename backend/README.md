@@ -1,66 +1,69 @@
 # SuqFlow Backend
 
-Backend API service for **SuqFlow (ሱቅፍሎው)** built with Node.js (ES Modules), Express.js, MySQL, JWT, and bcrypt in a layered architecture.
+Backend API service for **SuqFlow (ሱቅፍሎው)** built with Node.js (ES Modules), Express.js, MySQL (`mysql2`), JWT, `bcrypt`, `express-validator`, `helmet`, `cors`, `morgan`, and tested with **Jest** + **Supertest**.
 
-## Architecture
+## Layered Architecture
 
-- `src/app.js` — Express application configuration, security middleware, API routing, and static hosting for `../frontend`
-- `src/server.js` — HTTP server entry point with graceful shutdown
-- `src/migrate.js` — SQL migration runner reading from `../database/migrations/`
-- `src/seed.js` — Development seed script (creates initial owner account with bcrypt + loads `../database/seed.sql`)
-- `config/` — Environment (`env.js`), MySQL pool & transactions (`db.js`), domain constants (`constants.js`)
-- `routes/` — Express route definitions with RBAC middleware
-- `controllers/` — Thin HTTP request/response handlers
-- `services/` — Business logic, transactions, notifications, and audit logging
-- `models/` — Parameterized MySQL data access layer
-- `middleware/` — Authentication, RBAC authorization, validation, rate limiting, audit metadata, error handling
-- `validators/` — Request payload and query validators
-- `utils/` — AppError, asyncHandler, response helpers, pagination, money rounding, receipt generator, bcrypt & JWT wrappers
-- `tests/` — Unit and end-to-end API tests (`node --test`)
+`Routes → Middleware → Controllers → Services → Models → MySQL`
+
+```text
+backend/
+├── src/
+│   ├── app.js          # Express setup, security middleware, /api/v1 mounting, static ../frontend
+│   ├── server.js       # HTTP server entry point with graceful shutdown
+│   ├── migrate.js      # SQL migration runner (../database/migrations/)
+│   └── seed.js         # OWNER account seeder (bcrypt) + ../database/seed.sql loader
+├── config/
+│   ├── db.js           # MySQL connection pool & transaction helper
+│   ├── environment.js  # Environment variable loader & validation
+│   └── constants.js    # Roles, payment modes, statuses, audit actions
+├── routes/
+├── controllers/
+├── services/
+├── models/
+├── middleware/
+├── validators/
+├── utils/
+├── tests/
+├── jest.config.js
+├── .env.example
+├── package.json
+└── README.md
+```
 
 ## Roles
 
-- `owner` — Full system access (users, products, categories, suppliers, customers, inventory, sales, sale cancellation, debts, expenses, notifications, audit logs, financial reports)
-- `cashier` — POS sales (including split payments and borrow), customers, debt repayments, product catalog read, notifications
-- `supplier_manager` — Suppliers, categories, products, inventory restock/adjustments, low stock alerts, inventory reports, notifications
+- **`OWNER`** — Full access: manage `CASHIER` & `SUPPLIER_MANAGER` accounts, products, customers, suppliers, inventory, sales, expenses, product requests, notifications, audit logs, and financial reports.
+- **`CASHIER`** — Search products, check availability, process multi-product sales (`CASH`, `BANK`, `BORROW`, `MULTIPLE`), manage customers & debts/repayments, view own sales history, cancel **own** sales (with mandatory reason), submit product requests.
+- **`SUPPLIER_MANAGER`** — Manage suppliers, record **Product IN** (with supplier & transport/loading/other expenses) and **Product OUT** (damage/expiry/removal), view stock movements, handle product requests, view inventory report, receive stock notifications.
 
-## API Endpoints
+> **No public registration.** Only `OWNER` can create `CASHIER` and `SUPPLIER_MANAGER` accounts via `POST /api/v1/users`. Run `npm --workspace=backend run seed` to create the initial `OWNER` user from `.env`.
 
-- `GET /api/health` — Service health check
-- `POST /api/auth/register` — Bootstrap initial owner account (only when no users exist)
-- `POST /api/auth/login` — Login and receive JWT
-- `GET /api/auth/me` — Get authenticated user profile
-- `PUT /api/auth/change-password` — Change current user password
-- `GET|POST /api/users`, `GET|PUT|DELETE /api/users/:id` — User & role management (`owner`)
-- `GET|POST /api/categories`, `GET|PUT|DELETE /api/categories/:id` — Product categories
-- `GET|POST /api/products`, `GET /api/products/low-stock`, `GET|PUT|DELETE /api/products/:id` — Product catalog
-- `GET|POST /api/customers`, `GET|PUT|DELETE /api/customers/:id` — Customers & credit limits
-- `GET|POST /api/suppliers`, `GET|PUT|DELETE /api/suppliers/:id` — Suppliers
-- `GET /api/inventory/movements`, `GET /api/inventory/low-stock`, `POST /api/inventory/restock`, `POST /api/inventory/adjust` — Inventory tracking & adjustments
-- `GET|POST /api/sales`, `GET /api/sales/:id`, `GET /api/sales/receipt/:receiptNumber`, `POST /api/sales/:id/cancel` — Multi-product sales, split payments (`cash`, `telebirr`, `cbe_birr`, `bank_transfer`, `card`, `borrow`), and sale cancellation
-- `GET|POST /api/debts`, `GET /api/debts/:id`, `POST /api/debts/:id/payments`, `POST /api/debts/:id/cancel` — Borrow/debt management & repayments
-- `GET|POST /api/expenses`, `GET|PUT|DELETE /api/expenses/:id` — Shop expenses (`owner`)
-- `GET /api/notifications`, `PATCH /api/notifications/:id/read`, `PATCH /api/notifications/read-all` — Notifications & alerts
-- `GET /api/audit-logs` — Audit trail (`owner`)
-- `GET /api/reports/dashboard|sales|profit-loss|expenses|debts|inventory` — Financial & inventory reports
+## API Endpoints (`/api/v1`)
 
-## Setup
+| Module | Endpoints | Access |
+| :--- | :--- | :--- |
+| Health | `GET /api/health`, `GET /api/v1/health` | Public |
+| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PUT /auth/change-password` | Public / Auth |
+| Users | `GET\|POST /users`, `GET\|PUT\|DELETE /users/:id` | `OWNER` |
+| Products | `GET /products`, `GET /products/low-stock`, `GET /products/:id/availability`, `GET /products/:id` | Auth |
+| Products (Write) | `POST /products`, `PUT /products/:id`, `DELETE /products/:id` | `OWNER` |
+| Customers | `GET\|POST /customers`, `GET\|PUT /customers/:id` | `OWNER`, `CASHIER` |
+| Suppliers | `GET\|POST /suppliers`, `GET\|PUT /suppliers/:id` | `OWNER`, `SUPPLIER_MANAGER` |
+| Inventory | `GET /inventory/movements`, `GET /inventory/low-stock`, `POST /inventory/in`, `POST /inventory/out` | `OWNER`, `SUPPLIER_MANAGER` |
+| Sales | `GET\|POST /sales`, `GET /sales/receipt/:receiptNumber`, `GET /sales/:id`, `POST /sales/:id/cancel` | `OWNER`, `CASHIER` (own sales) |
+| Debts | `GET\|POST /debts`, `GET /debts/borrow/:borrowId`, `GET /debts/:id`, `POST /debts/:id/repayments` | `OWNER`, `CASHIER` |
+| Expenses | `GET\|POST /expenses`, `GET\|PUT /expenses/:id` | `OWNER` |
+| Product Requests | `GET /product-requests`, `GET /product-requests/:id`, `POST /product-requests`, `PATCH /product-requests/:id/status` | Auth (RBAC per action) |
+| Notifications | `GET /notifications`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all` | Auth |
+| Audit Logs | `GET /audit-logs` | `OWNER` |
+| Reports | `GET /reports/dashboard`, `GET /reports/financial`, `GET /reports/sales`, `GET /reports/inventory` | `OWNER` (`inventory`: + `SUPPLIER_MANAGER`) |
 
-1. Copy `.env.example` to `.env` and fill in your local MySQL credentials and a strong `JWT_SECRET`.
-2. Install dependencies from the repository root (`npm install`).
-3. Run database migrations:
-   ```bash
-   npm --workspace=backend run migrate
-   ```
-4. Optionally seed sample data and the default owner account:
-   ```bash
-   npm --workspace=backend run seed
-   ```
-5. Start the server:
-   ```bash
-   npm run dev
-   ```
-6. Run tests:
-   ```bash
-   npm test
-   ```
+## Setup & Commands
+
+1. Copy `.env.example` to `.env` and fill in MySQL credentials and a strong `JWT_SECRET`.
+2. Install dependencies: `npm --prefix backend install` (or `npm install` at root).
+3. Run migrations: `npm --workspace=backend run migrate`.
+4. Seed initial `OWNER` user and sample data: `npm --workspace=backend run seed`.
+5. Run server: `npm run dev` (or `npm start`).
+6. Run tests (Jest + Supertest): `npm test`.

@@ -28,8 +28,8 @@ export async function findAll(
     params.push(paymentMethod);
   }
   if (search) {
-    where.push('(e.title LIKE ? OR e.notes LIKE ? OR e.reference_code LIKE ?)');
     const like = `%${search}%`;
+    where.push('(e.title LIKE ? OR e.notes LIKE ? OR e.reference_code LIKE ?)');
     params.push(like, like, like);
   }
   if (startDate) {
@@ -42,11 +42,7 @@ export async function findAll(
   }
 
   const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const countRows = await query(
-    `SELECT COUNT(*) AS total FROM expenses e ${whereClause}`,
-    params,
-    connection
-  );
+  const countRows = await query(`SELECT COUNT(*) AS total FROM expenses e ${whereClause}`, params, connection);
   const rows = await query(
     `SELECT e.*, u.full_name AS recorded_by_name
      FROM expenses e
@@ -57,7 +53,6 @@ export async function findAll(
     [...params, limit, offset],
     connection
   );
-
   return { rows, total: Number(countRows[0]?.total || 0) };
 }
 
@@ -65,15 +60,18 @@ export async function create(data, connection = null) {
   const expenseDate = data.expense_date || new Date().toISOString().slice(0, 10);
   const result = await query(
     `INSERT INTO expenses (
-      category, title, amount, payment_method, expense_date, reference_code, notes, recorded_by
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      category, title, amount, payment_method, expense_date,
+      reference_code, reference_type, reference_id, notes, recorded_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       data.category,
       data.title,
       data.amount,
-      data.payment_method || 'cash',
+      data.payment_method || 'CASH',
       expenseDate,
       data.reference_code || null,
+      data.reference_type || null,
+      data.reference_id || null,
       data.notes || null,
       data.recorded_by,
     ],
@@ -97,9 +95,4 @@ export async function update(id, data, connection = null) {
   params.push(id);
   await query(`UPDATE expenses SET ${fields.join(', ')} WHERE id = ?`, params, connection);
   return findById(id, connection);
-}
-
-export async function remove(id, connection = null) {
-  const result = await query('DELETE FROM expenses WHERE id = ?', [id], connection);
-  return result.affectedRows > 0;
 }

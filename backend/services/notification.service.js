@@ -1,33 +1,31 @@
 import * as notificationModel from '../models/notification.model.js';
 import { forbidden, notFound } from '../utils/AppError.js';
+import { ROLES } from '../config/constants.js';
 
 export async function createNotification(data, connection = null) {
   return notificationModel.create(data, connection);
 }
 
-export async function checkAndNotifyStockLevel(product, connection = null) {
+export async function checkAndNotifyLowStock(product, connection = null) {
   const qty = Number(product.stock_quantity);
   const reorder = Number(product.reorder_level);
 
-  if (qty <= 0) {
-    return notificationModel.create(
+  if (qty <= reorder) {
+    await notificationModel.create(
       {
-        target_role: 'supplier_manager',
-        type: 'out_of_stock',
-        title: `Out of Stock: ${product.name}`,
-        message: `${product.name} (SKU: ${product.sku}) is out of stock. Immediate restocking is required.`,
+        target_role: ROLES.SUPPLIER_MANAGER,
+        type: 'LOW_STOCK',
+        title: `Low Stock: ${product.name}`,
+        message: `${product.name} (SKU: ${product.sku}) has ${qty} ${product.unit || 'units'} left (reorder level: ${reorder}).`,
         reference_type: 'product',
         reference_id: product.id,
       },
       connection
     );
-  }
-
-  if (qty <= reorder) {
-    return notificationModel.create(
+    await notificationModel.create(
       {
-        target_role: 'supplier_manager',
-        type: 'low_stock',
+        target_role: ROLES.OWNER,
+        type: 'LOW_STOCK',
         title: `Low Stock: ${product.name}`,
         message: `${product.name} (SKU: ${product.sku}) has ${qty} ${product.unit || 'units'} left (reorder level: ${reorder}).`,
         reference_type: 'product',
@@ -36,8 +34,6 @@ export async function checkAndNotifyStockLevel(product, connection = null) {
       connection
     );
   }
-
-  return null;
 }
 
 export async function listUserNotifications(user, filters, pagination) {
@@ -46,20 +42,17 @@ export async function listUserNotifications(user, filters, pagination) {
 
 export async function markNotificationRead(id, user) {
   const notification = await notificationModel.findById(id);
-  if (!notification) {
-    throw notFound('Notification not found');
-  }
+  if (!notification) throw notFound('Notification not found');
 
   const canAccess =
     notification.user_id === user.id ||
     notification.target_role === user.role ||
-    notification.target_role === 'all' ||
-    user.role === 'owner';
+    notification.target_role === 'ALL' ||
+    user.role === ROLES.OWNER;
 
   if (!canAccess) {
     throw forbidden('You do not have access to this notification');
   }
-
   return notificationModel.markAsRead(id);
 }
 

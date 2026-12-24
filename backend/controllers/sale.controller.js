@@ -7,24 +7,23 @@ export async function list(req, res) {
   const pagination = parsePagination(req.query);
   const filters = {
     search: req.query.search,
-    customerId: req.query.customer_id,
     cashierId: req.query.cashier_id,
+    paymentMode: req.query.payment_mode,
     status: req.query.status,
-    paymentStatus: req.query.payment_status,
     startDate: req.query.startDate,
     endDate: req.query.endDate,
   };
-  const { rows, total } = await saleService.listSales(filters, pagination);
+  const { rows, total } = await saleService.listSales(filters, pagination, req.user);
   return sendPaginated(res, rows, total, pagination.page, pagination.limit);
 }
 
 export async function getById(req, res) {
-  const sale = await saleService.getSaleById(Number(req.params.id));
+  const sale = await saleService.getSaleById(Number(req.params.id), req.user);
   return sendSuccess(res, sale);
 }
 
 export async function getByReceipt(req, res) {
-  const sale = await saleService.getSaleByReceipt(req.params.receiptNumber);
+  const sale = await saleService.getSaleByReceipt(req.params.receiptNumber, req.user);
   return sendSuccess(res, sale);
 }
 

@@ -29,6 +29,11 @@ export async function authenticate(req, _res, next) {
       return next(unauthorized('User account is inactive or no longer exists'));
     }
 
+    // Check token version to enforce real logout invalidation
+    if (decoded.tv !== undefined && Number(decoded.tv) !== Number(user.token_version || 0)) {
+      return next(unauthorized('Session has been logged out. Please login again.', 'TOKEN_REVOKED'));
+    }
+
     req.user = {
       id: user.id,
       full_name: user.full_name,
@@ -37,6 +42,7 @@ export async function authenticate(req, _res, next) {
       phone: user.phone,
       role: user.role,
       is_active: Boolean(user.is_active),
+      token_version: Number(user.token_version || 0),
     };
 
     return next();
@@ -51,9 +57,7 @@ export function authorize(...allowedRoles) {
       return next(unauthorized('Authentication required'));
     }
     if (!allowedRoles.includes(req.user.role)) {
-      return next(
-        forbidden(`Access denied. Required role(s): ${allowedRoles.join(', ')}`)
-      );
+      return next(forbidden(`Access denied. Required role(s): ${allowedRoles.join(', ')}`));
     }
     return next();
   };

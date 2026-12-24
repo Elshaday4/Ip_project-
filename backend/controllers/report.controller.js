@@ -1,8 +1,13 @@
 import * as reportService from '../services/report.service.js';
 import { sendSuccess } from '../utils/response.js';
 
-export async function dashboard(req, res) {
-  const data = await reportService.getDashboardOverview({
+export async function dashboard(_req, res) {
+  const data = await reportService.getDashboardOverview();
+  return sendSuccess(res, data);
+}
+
+export async function financial(req, res) {
+  const data = await reportService.getFinancialSummary({
     startDate: req.query.startDate,
     endDate: req.query.endDate,
   });
@@ -16,27 +21,6 @@ export async function sales(req, res) {
     endDate: req.query.endDate,
     limit,
   });
-  return sendSuccess(res, data);
-}
-
-export async function profitLoss(req, res) {
-  const data = await reportService.getProfitAndLoss({
-    startDate: req.query.startDate,
-    endDate: req.query.endDate,
-  });
-  return sendSuccess(res, data);
-}
-
-export async function expenses(req, res) {
-  const data = await reportService.getExpenseReport({
-    startDate: req.query.startDate,
-    endDate: req.query.endDate,
-  });
-  return sendSuccess(res, data);
-}
-
-export async function debts(_req, res) {
-  const data = await reportService.getDebtReport();
   return sendSuccess(res, data);
 }
 

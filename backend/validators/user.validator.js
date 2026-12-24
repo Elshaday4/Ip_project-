@@ -1,39 +1,31 @@
-import { ALL_ROLES } from '../config/constants.js';
-import { isNonEmptyString, isValidEmail, pushError } from './common.validator.js';
+import { body } from 'express-validator';
+import { ROLES } from '../config/constants.js';
 
-export function validateCreateUser(body) {
-  const errors = [];
-  if (!isNonEmptyString(body.full_name)) {
-    pushError(errors, 'full_name', 'Full name is required');
-  }
-  if (!isNonEmptyString(body.username) || body.username.trim().length < 3) {
-    pushError(errors, 'username', 'Username must be at least 3 characters');
-  }
-  if (!isValidEmail(body.email)) {
-    pushError(errors, 'email', 'Invalid email address');
-  }
-  if (!isNonEmptyString(body.password) || body.password.length < 6) {
-    pushError(errors, 'password', 'Password must be at least 6 characters');
-  }
-  if (body.role !== undefined && !ALL_ROLES.includes(body.role)) {
-    pushError(errors, 'role', `Role must be one of: ${ALL_ROLES.join(', ')}`);
-  }
-  return errors;
-}
+const STAFF_ROLES = [ROLES.CASHIER, ROLES.SUPPLIER_MANAGER];
 
-export function validateUpdateUser(body) {
-  const errors = [];
-  if (body.full_name !== undefined && !isNonEmptyString(body.full_name)) {
-    pushError(errors, 'full_name', 'Full name cannot be empty');
-  }
-  if (body.email !== undefined && !isValidEmail(body.email)) {
-    pushError(errors, 'email', 'Invalid email address');
-  }
-  if (body.role !== undefined && !ALL_ROLES.includes(body.role)) {
-    pushError(errors, 'role', `Role must be one of: ${ALL_ROLES.join(', ')}`);
-  }
-  if (body.password !== undefined && (!isNonEmptyString(body.password) || body.password.length < 6)) {
-    pushError(errors, 'password', 'Password must be at least 6 characters');
-  }
-  return errors;
-}
+export const createUserValidator = [
+  body('full_name').isString().trim().notEmpty().withMessage('Full name is required'),
+  body('username')
+    .isString()
+    .trim()
+    .isLength({ min: 3, max: 60 })
+    .withMessage('Username must be 3–60 characters'),
+  body('email').optional({ nullable: true, checkFalsy: true }).isEmail().withMessage('Invalid email address'),
+  body('phone').optional({ nullable: true }).isString().trim(),
+  body('password').isString().isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+  body('role')
+    .isIn(STAFF_ROLES)
+    .withMessage(`Role must be one of: ${STAFF_ROLES.join(', ')}`),
+];
+
+export const updateUserValidator = [
+  body('full_name').optional().isString().trim().notEmpty().withMessage('Full name cannot be empty'),
+  body('email').optional({ nullable: true, checkFalsy: true }).isEmail().withMessage('Invalid email address'),
+  body('phone').optional({ nullable: true }).isString().trim(),
+  body('role')
+    .optional()
+    .isIn(STAFF_ROLES)
+    .withMessage(`Role must be one of: ${STAFF_ROLES.join(', ')}`),
+  body('password').optional().isString().isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+  body('is_active').optional().isBoolean().withMessage('is_active must be boolean'),
+];

@@ -1,23 +1,20 @@
-import { isNonEmptyString, isValidEmail, pushError } from './common.validator.js';
+import { body } from 'express-validator';
 
-export function validateCreateSupplier(body) {
-  const errors = [];
-  if (!isNonEmptyString(body.name)) {
-    pushError(errors, 'name', 'Supplier name is required');
-  }
-  if (!isValidEmail(body.email)) {
-    pushError(errors, 'email', 'Invalid email address');
-  }
-  return errors;
-}
+export const createSupplierValidator = [
+  body('name').isString().trim().notEmpty().withMessage('Supplier name is required'),
+  body('contact_person').optional({ nullable: true }).isString().trim(),
+  body('phone').optional({ nullable: true }).isString().trim(),
+  body('email').optional({ nullable: true, checkFalsy: true }).isEmail().withMessage('Invalid email address'),
+  body('address').optional({ nullable: true }).isString().trim(),
+  body('notes').optional({ nullable: true }).isString(),
+];
 
-export function validateUpdateSupplier(body) {
-  const errors = [];
-  if (body.name !== undefined && !isNonEmptyString(body.name)) {
-    pushError(errors, 'name', 'Supplier name cannot be empty');
-  }
-  if (body.email !== undefined && !isValidEmail(body.email)) {
-    pushError(errors, 'email', 'Invalid email address');
-  }
-  return errors;
-}
+export const updateSupplierValidator = [
+  body('name').optional().isString().trim().notEmpty().withMessage('Supplier name cannot be empty'),
+  body('contact_person').optional({ nullable: true }).isString().trim(),
+  body('phone').optional({ nullable: true }).isString().trim(),
+  body('email').optional({ nullable: true, checkFalsy: true }).isEmail().withMessage('Invalid email address'),
+  body('address').optional({ nullable: true }).isString().trim(),
+  body('notes').optional({ nullable: true }).isString(),
+  body('is_active').optional().isBoolean(),
+];

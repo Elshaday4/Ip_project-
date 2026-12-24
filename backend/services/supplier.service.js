@@ -1,4 +1,5 @@
 import * as supplierModel from '../models/supplier.model.js';
+import * as inventoryModel from '../models/inventory.model.js';
 import { notFound } from '../utils/AppError.js';
 import { AUDIT_ACTIONS } from '../config/constants.js';
 import { recordAudit } from './auditLog.service.js';
@@ -10,7 +11,13 @@ export async function listSuppliers(filters, pagination) {
 export async function getSupplierById(id) {
   const supplier = await supplierModel.findById(id);
   if (!supplier) throw notFound('Supplier not found');
-  return supplier;
+  const { rows: deliveries } = await inventoryModel.findMovements({
+    supplierId: id,
+    movementType: 'PRODUCT_IN',
+    limit: 50,
+    offset: 0,
+  });
+  return { ...supplier, product_in_records: deliveries };
 }
 
 export async function createSupplier(payload, actor, meta = {}) {
@@ -28,7 +35,7 @@ export async function createSupplier(payload, actor, meta = {}) {
     action: AUDIT_ACTIONS.SUPPLIER_CREATE,
     entityType: 'supplier',
     entityId: supplier.id,
-    details: { name: supplier.name },
+    metadata: { name: supplier.name },
     ...meta,
   });
 
@@ -57,27 +64,9 @@ export async function updateSupplier(id, payload, actor, meta = {}) {
     action: AUDIT_ACTIONS.SUPPLIER_UPDATE,
     entityType: 'supplier',
     entityId: id,
-    details: { fields: Object.keys(updates) },
+    metadata: { fields: Object.keys(updates) },
     ...meta,
   });
 
   return updated;
-}
-
-export async function deactivateSupplier(id, actor, meta = {}) {
-  const existing = await supplierModel.findById(id);
-  if (!existing) throw notFound('Supplier not found');
-
-  const deactivated = await supplierModel.remove(id);
-
-  await recordAudit({
-    userId: actor.id,
-    action: AUDIT_ACTIONS.SUPPLIER_DELETE,
-    entityType: 'supplier',
-    entityId: id,
-    details: { name: existing.name },
-    ...meta,
-  });
-
-  return deactivated;
 }

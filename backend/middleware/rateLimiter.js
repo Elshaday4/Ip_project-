@@ -1,5 +1,5 @@
 import { rateLimit } from 'express-rate-limit';
-import config from '../config/env.js';
+import config from '../config/environment.js';
 
 const skipInTest = () => process.env.NODE_ENV === 'test';
 

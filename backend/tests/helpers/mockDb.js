@@ -1,7 +1,7 @@
 /**
- * Stateful in-memory MySQL2-compatible mock pool for automated API testing.
+ * Stateful in-memory MySQL2-compatible mock pool for Jest + Supertest testing.
  * Supports transactions (snapshot/rollback) so every service runs end-to-end
- * against real Express routes, middleware, controllers, services, and models.
+ * against real Express routes, middleware, validators, controllers, services, and models.
  */
 function nowIso() {
   return new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -27,43 +27,45 @@ function likeMatch(haystack, needle) {
   return String(haystack).toLowerCase().includes(clean);
 }
 
-function cloneTables(tables) {
-  return structuredClone(tables);
+function cloneState(s) {
+  return structuredClone(s);
 }
 
 function createInitialState() {
   return {
     nextId: {
       users: 1,
-      categories: 1,
       suppliers: 1,
       products: 1,
       customers: 1,
-      inventory_movements: 1,
       sales: 1,
       sale_items: 1,
-      sale_payments: 1,
+      payments: 1,
+      payment_allocations: 1,
       debts: 1,
-      debt_payments: 1,
+      debt_repayments: 1,
+      inventory_movements: 1,
       expenses: 1,
       notifications: 1,
       audit_logs: 1,
+      product_requests: 1,
     },
     tables: {
       users: [],
-      categories: [],
       suppliers: [],
       products: [],
       customers: [],
-      inventory_movements: [],
       sales: [],
       sale_items: [],
-      sale_payments: [],
+      payments: [],
+      payment_allocations: [],
       debts: [],
-      debt_payments: [],
+      debt_repayments: [],
+      inventory_movements: [],
       expenses: [],
       notifications: [],
       audit_logs: [],
+      product_requests: [],
     },
   };
 }
@@ -105,7 +107,14 @@ export function createMockPool() {
     const ts = nowIso();
     const row = { id, ...data };
     if (!('created_at' in row)) row.created_at = ts;
-    if (!('updated_at' in row) && table !== 'inventory_movements' && table !== 'sale_items' && table !== 'sale_payments' && table !== 'debt_payments' && table !== 'notifications' && table !== 'audit_logs') {
+    const noUpdatedAt = [
+      'inventory_movements',
+      'sale_items',
+      'debt_repayments',
+      'notifications',
+      'audit_logs',
+    ];
+    if (!('updated_at' in row) && !noUpdatedAt.includes(table)) {
       row.updated_at = ts;
     }
     state.tables[table].push(row);
@@ -119,8 +128,6 @@ export function createMockPool() {
 
     const whereText = whereMatch[1];
     let pIdx = 0;
-
-    // Extract values in order of `?` tokens inside simple clauses
     const conditions = whereText.split(/\s+AND\s+/i).map((c) => c.trim());
     let result = [...rows];
 
@@ -144,8 +151,8 @@ export function createMockPool() {
               const col = part.split('=')[0].trim().replace(/^.*\./, '');
               return row[col] == orParams[localIdx++];
             }
-            if (/target_role\s*=\s*'all'/i.test(part)) {
-              return row.target_role === 'all';
+            if (/target_role\s*=\s*'ALL'/i.test(part)) {
+              return row.target_role === 'ALL';
             }
             return true;
           });
@@ -153,19 +160,15 @@ export function createMockPool() {
         continue;
       }
 
-      if (/status\s+IN\s*\('open',\s*'partial'\)/i.test(cond)) {
+      if (/status\s+IN\s*\('OPEN',\s*'PARTIAL'\)/i.test(cond)) {
         const today = todayDate();
         result = result.filter(
-          (r) => (r.status === 'open' || r.status === 'partial') && r.due_date && toDateOnly(r.due_date) < today
+          (r) => (r.status === 'OPEN' || r.status === 'PARTIAL') && r.due_date && toDateOnly(r.due_date) < today
         );
         continue;
       }
       if (/stock_quantity\s*<=\s*reorder_level/i.test(cond)) {
         result = result.filter((r) => Number(r.stock_quantity) <= Number(r.reorder_level));
-        continue;
-      }
-      if (/current_debt\s*>\s*0/i.test(cond)) {
-        result = result.filter((r) => Number(r.current_debt) > 0);
         continue;
       }
       if (/^DATE\(([^)]+)\)\s*>=\s*\?$/i.test(cond)) {
@@ -247,15 +250,9 @@ export function createMockPool() {
     // ---- REPORT QUERIES ----
     if (upper.includes('AS TOTAL_TRANSACTIONS') && upper.includes('FROM SALES')) {
       const rows = applyWhere(state.tables.sales, sql, params);
-      const sum = (f) => round2(rows.reduce((a, r) => a + Number(r[f] || 0), 0));
       return [[{
         total_transactions: rows.length,
-        gross_sales: sum('subtotal'),
-        total_discounts: sum('discount_amount'),
-        total_tax: sum('tax_amount'),
-        net_sales: sum('total_amount'),
-        total_collected: sum('amount_paid'),
-        total_credit_sales: sum('debt_amount'),
+        total_sales: round2(rows.reduce((a, r) => a + Number(r.total_amount || 0), 0)),
       }]];
     }
 
@@ -267,30 +264,43 @@ export function createMockPool() {
       }]];
     }
 
+    if (upper.includes('FROM PAYMENT_ALLOCATIONS PA') && upper.includes('GROUP BY PA.METHOD')) {
+      const joined = state.tables.payment_allocations.map((pa) => {
+        const sale = state.tables.sales.find((s) => s.id === pa.sale_id);
+        return { ...pa, created_at: sale?.created_at, status: pa.status === 'COMPLETED' && sale?.status === 'COMPLETED' ? 'COMPLETED' : 'REVERSED' };
+      });
+      const rows = joined.filter((r) => {
+        const sale = state.tables.sales.find((s) => s.id === r.sale_id);
+        if (!sale || sale.status !== 'COMPLETED' || r.status !== 'COMPLETED') return false;
+        const wherePart = sql.split('GROUP BY')[0];
+        let pIdx = 0;
+        if (wherePart.includes('>= ?') && toDateOnly(r.created_at) < params[pIdx++]) return false;
+        if (wherePart.includes('<= ?') && toDateOnly(r.created_at) > params[pIdx++]) return false;
+        return true;
+      });
+      const map = new Map();
+      for (const r of rows) {
+        map.set(r.method, round2((map.get(r.method) || 0) + Number(r.amount)));
+      }
+      return [[...map.entries()].map(([method, total_amount]) => ({ method, total_amount }))];
+    }
+
+    if (upper.includes('FROM DEBT_REPAYMENTS') && upper.includes('GROUP BY METHOD')) {
+      const rows = applyWhere(state.tables.debt_repayments, sql, params);
+      const map = new Map();
+      for (const r of rows) {
+        map.set(r.method, round2((map.get(r.method) || 0) + Number(r.amount)));
+      }
+      return [[...map.entries()].map(([method, total_amount]) => ({ method, total_amount }))];
+    }
+
     if (upper.includes('AS COGS') && upper.includes('FROM SALE_ITEMS')) {
       const joined = state.tables.sale_items.map((si) => {
         const sale = state.tables.sales.find((s) => s.id === si.sale_id);
         return { ...si, status: sale?.status, created_at: sale?.created_at };
       });
       const rows = applyWhere(joined, sql, params);
-      const cogs = round2(rows.reduce((a, r) => a + Number(r.unit_cost) * Number(r.quantity), 0));
-      return [[{ cogs }]];
-    }
-
-    if (upper.includes('FROM SALE_PAYMENTS SP') && upper.includes('GROUP BY SP.PAYMENT_METHOD')) {
-      const joined = state.tables.sale_payments.map((sp) => {
-        const sale = state.tables.sales.find((s) => s.id === sp.sale_id);
-        return { ...sp, status: sale?.status, created_at: sale?.created_at };
-      });
-      const rows = applyWhere(joined, sql, params);
-      const map = new Map();
-      for (const r of rows) {
-        const cur = map.get(r.payment_method) || { payment_method: r.payment_method, payment_count: 0, total_amount: 0 };
-        cur.payment_count += 1;
-        cur.total_amount = round2(cur.total_amount + Number(r.amount));
-        map.set(r.payment_method, cur);
-      }
-      return [[...map.values()].sort((a, b) => b.total_amount - a.total_amount)];
+      return [[{ cogs: round2(rows.reduce((a, r) => a + Number(r.unit_cost) * Number(r.quantity), 0)) }]];
     }
 
     if (upper.includes('FROM SALE_ITEMS SI') && upper.includes('GROUP BY SI.PRODUCT_ID')) {
@@ -309,27 +319,12 @@ export function createMockPool() {
           total_profit: 0,
         };
         cur.total_quantity_sold += Number(r.quantity);
-        cur.total_revenue = round2(cur.total_revenue + Number(r.line_total));
-        cur.total_profit = round2(cur.total_profit + (Number(r.line_total) - Number(r.unit_cost) * Number(r.quantity)));
+        cur.total_revenue = round2(cur.total_revenue + Number(r.subtotal));
+        cur.total_profit = round2(cur.total_profit + (Number(r.subtotal) - Number(r.unit_cost) * Number(r.quantity)));
         map.set(r.product_id, cur);
       }
-      const list = [...map.values()].sort((a, b) => b.total_revenue - a.total_revenue);
+      const list = [...map.values()].sort((a, b) => b.total_quantity_sold - a.total_quantity_sold);
       return [applyLimitOffset(list, sql, params)];
-    }
-
-    if (upper.includes('AS SALE_DATE') && upper.includes('FROM SALES')) {
-      const rows = applyWhere(state.tables.sales, sql, params);
-      const map = new Map();
-      for (const r of rows) {
-        const d = toDateOnly(r.created_at);
-        const cur = map.get(d) || { sale_date: d, transactions: 0, total_sales: 0, total_collected: 0, total_credit: 0 };
-        cur.transactions += 1;
-        cur.total_sales = round2(cur.total_sales + Number(r.total_amount));
-        cur.total_collected = round2(cur.total_collected + Number(r.amount_paid));
-        cur.total_credit = round2(cur.total_credit + Number(r.debt_amount));
-        map.set(d, cur);
-      }
-      return [[...map.values()].sort((a, b) => a.sale_date.localeCompare(b.sale_date))];
     }
 
     if (upper.includes('AS EXPENSE_COUNT') && upper.includes('FROM EXPENSES')) {
@@ -354,23 +349,11 @@ export function createMockPool() {
 
     if (upper.includes('AS TOTAL_DEBTS') && upper.includes('FROM DEBTS')) {
       const rows = applyWhere(state.tables.debts, sql, params);
-      const today = todayDate();
-      const overdue = rows.filter((d) => (d.status === 'open' || d.status === 'partial') && d.due_date && toDateOnly(d.due_date) < today);
       return [[{
         total_debts: rows.length,
         total_borrowed: round2(rows.reduce((a, r) => a + Number(r.principal_amount), 0)),
         total_repaid: round2(rows.reduce((a, r) => a + Number(r.amount_paid), 0)),
-        total_outstanding: round2(rows.reduce((a, r) => a + Number(r.remaining_balance), 0)),
-        overdue_count: overdue.length,
-        overdue_amount: round2(overdue.reduce((a, r) => a + Number(r.remaining_balance), 0)),
-      }]];
-    }
-
-    if (upper.includes('AS PAYMENT_COUNT') && upper.includes('FROM DEBT_PAYMENTS')) {
-      const rows = applyWhere(state.tables.debt_payments, sql, params);
-      return [[{
-        payment_count: rows.length,
-        total_collected: round2(rows.reduce((a, r) => a + Number(r.amount), 0)),
+        total_outstanding: round2(rows.reduce((a, r) => a + Number(r.outstanding_balance), 0)),
       }]];
     }
 
@@ -389,7 +372,7 @@ export function createMockPool() {
     // ---- USERS ----
     if (upper.startsWith('INSERT INTO USERS')) {
       const [full_name, username, email, phone, password_hash, role, is_active] = params;
-      return [insertRow('users', { full_name, username, email, phone, password_hash, role, is_active, last_login_at: null })];
+      return [insertRow('users', { full_name, username, email, phone, password_hash, role, is_active, token_version: 0, last_login_at: null })];
     }
     if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM USERS')) {
       return [[{ total: applyWhere(state.tables.users, sql, params).length }]];
@@ -401,37 +384,9 @@ export function createMockPool() {
     }
     if (upper.startsWith('UPDATE USERS')) {
       const { updates, remainingParams } = parseSetFields(sql, params);
-      const targetId = remainingParams[0];
-      const user = state.tables.users.find((u) => u.id == targetId);
+      const user = state.tables.users.find((u) => u.id == remainingParams[0]);
       if (user) Object.assign(user, updates, { updated_at: nowIso() });
       return [{ affectedRows: user ? 1 : 0 }];
-    }
-
-    // ---- CATEGORIES ----
-    if (upper.startsWith('INSERT INTO CATEGORIES')) {
-      const [name, description] = params;
-      return [insertRow('categories', { name, description })];
-    }
-    if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM CATEGORIES')) {
-      return [[{ total: applyWhere(state.tables.categories, sql, params).length }]];
-    }
-    if (upper.startsWith('SELECT') && upper.includes('FROM CATEGORIES')) {
-      const rows = applyWhere(state.tables.categories, sql, params).map((c) => ({
-        ...c,
-        product_count: state.tables.products.filter((p) => p.category_id === c.id && Number(p.is_active) === 1).length,
-      }));
-      return [applyLimitOffset(rows, sql, params)];
-    }
-    if (upper.startsWith('UPDATE CATEGORIES')) {
-      const { updates, remainingParams } = parseSetFields(sql, params);
-      const cat = state.tables.categories.find((c) => c.id == remainingParams[0]);
-      if (cat) Object.assign(cat, updates, { updated_at: nowIso() });
-      return [{ affectedRows: cat ? 1 : 0 }];
-    }
-    if (upper.startsWith('DELETE FROM CATEGORIES')) {
-      const before = state.tables.categories.length;
-      state.tables.categories = state.tables.categories.filter((c) => c.id != params[0]);
-      return [{ affectedRows: before - state.tables.categories.length }];
     }
 
     // ---- SUPPLIERS ----
@@ -454,22 +409,17 @@ export function createMockPool() {
 
     // ---- PRODUCTS ----
     if (upper.startsWith('INSERT INTO PRODUCTS')) {
-      const [sku, barcode, name, category_id, supplier_id, unit, cost_price, selling_price, stock_quantity, reorder_level, description, image_url] = params;
+      const [sku, barcode, name, category, unit, cost_price, selling_price, stock_quantity, reorder_level, description] = params;
       return [insertRow('products', {
-        sku, barcode, name, category_id, supplier_id, unit, cost_price, selling_price,
-        stock_quantity, reorder_level, description, image_url, is_active: 1,
+        sku, barcode, name, category, unit, cost_price, selling_price,
+        stock_quantity, reorder_level, description, is_active: 1,
       })];
     }
     if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM PRODUCTS')) {
       return [[{ total: applyWhere(state.tables.products, sql, params).length }]];
     }
     if (upper.startsWith('SELECT') && upper.includes('FROM PRODUCTS')) {
-      const enriched = applyWhere(state.tables.products, sql, params).map((p) => {
-        const cat = state.tables.categories.find((c) => c.id === p.category_id);
-        const sup = state.tables.suppliers.find((s) => s.id === p.supplier_id);
-        return { ...p, category_name: cat?.name || null, supplier_name: sup?.name || null };
-      });
-      return [applyLimitOffset(enriched, sql, params)];
+      return [applyLimitOffset(applyWhere(state.tables.products, sql, params), sql, params)];
     }
     if (upper.startsWith('UPDATE PRODUCTS')) {
       const { updates, remainingParams } = parseSetFields(sql, params);
@@ -480,8 +430,8 @@ export function createMockPool() {
 
     // ---- CUSTOMERS ----
     if (upper.startsWith('INSERT INTO CUSTOMERS')) {
-      const [full_name, phone, email, address, credit_limit, notes] = params;
-      return [insertRow('customers', { full_name, phone, email, address, credit_limit, current_debt: 0, notes, is_active: 1 })];
+      const [full_name, phone, email, address, notes] = params;
+      return [insertRow('customers', { full_name, phone, email, address, notes, is_active: 1 })];
     }
     if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM CUSTOMERS')) {
       return [[{ total: applyWhere(state.tables.customers, sql, params).length }]];
@@ -496,41 +446,12 @@ export function createMockPool() {
       return [{ affectedRows: cust ? 1 : 0 }];
     }
 
-    // ---- INVENTORY MOVEMENTS ----
-    if (upper.startsWith('INSERT INTO INVENTORY_MOVEMENTS')) {
-      const [product_id, supplier_id, movement_type, quantity_change, quantity_before, quantity_after, unit_cost, reference_type, reference_id, reason, performed_by] = params;
-      return [insertRow('inventory_movements', {
-        product_id, supplier_id, movement_type, quantity_change, quantity_before,
-        quantity_after, unit_cost, reference_type, reference_id, reason, performed_by,
-      })];
-    }
-    if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM INVENTORY_MOVEMENTS')) {
-      return [[{ total: applyWhere(state.tables.inventory_movements, sql, params).length }]];
-    }
-    if (upper.startsWith('SELECT') && upper.includes('FROM INVENTORY_MOVEMENTS')) {
-      const enriched = applyWhere(state.tables.inventory_movements, sql, params).map((im) => {
-        const p = state.tables.products.find((x) => x.id === im.product_id);
-        const s = state.tables.suppliers.find((x) => x.id === im.supplier_id);
-        const u = state.tables.users.find((x) => x.id === im.performed_by);
-        return {
-          ...im,
-          product_name: p?.name || null,
-          product_sku: p?.sku || null,
-          supplier_name: s?.name || null,
-          performed_by_name: u?.full_name || null,
-        };
-      });
-      enriched.sort((a, b) => b.id - a.id);
-      return [applyLimitOffset(enriched, sql, params)];
-    }
-
     // ---- SALES ----
     if (upper.startsWith('INSERT INTO SALES')) {
-      const [receipt_number, customer_id, cashier_id, subtotal, discount_amount, tax_amount, total_amount, amount_paid, debt_amount, change_amount, payment_status, notes] = params;
+      const [receipt_number, cashier_id, subtotal, total_amount, payment_mode, notes] = params;
       return [insertRow('sales', {
-        receipt_number, customer_id, cashier_id, subtotal, discount_amount, tax_amount,
-        total_amount, amount_paid, debt_amount, change_amount, payment_status,
-        status: 'completed', notes, cancelled_by: null, cancelled_at: null, cancellation_reason: null,
+        receipt_number, cashier_id, subtotal, total_amount, payment_mode,
+        status: 'COMPLETED', notes, cancelled_by: null, cancelled_at: null, cancellation_reason: null,
       })];
     }
     if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM SALES')) {
@@ -538,16 +459,9 @@ export function createMockPool() {
     }
     if (upper.startsWith('SELECT') && upper.includes('FROM SALES')) {
       const enriched = applyWhere(state.tables.sales, sql, params).map((s) => {
-        const c = state.tables.customers.find((x) => x.id === s.customer_id);
         const u = state.tables.users.find((x) => x.id === s.cashier_id);
         const cu = state.tables.users.find((x) => x.id === s.cancelled_by);
-        return {
-          ...s,
-          customer_name: c?.full_name || null,
-          customer_phone: c?.phone || null,
-          cashier_name: u?.full_name || null,
-          cancelled_by_name: cu?.full_name || null,
-        };
+        return { ...s, cashier_name: u?.full_name || null, cancelled_by_name: cu?.full_name || null };
       });
       enriched.sort((a, b) => b.id - a.id);
       return [applyLimitOffset(enriched, sql, params)];
@@ -561,28 +475,54 @@ export function createMockPool() {
 
     // ---- SALE ITEMS ----
     if (upper.startsWith('INSERT INTO SALE_ITEMS')) {
-      const [sale_id, product_id, product_name, unit_price, unit_cost, quantity, discount_amount, line_total] = params;
-      return [insertRow('sale_items', { sale_id, product_id, product_name, unit_price, unit_cost, quantity, discount_amount, line_total })];
+      const [sale_id, product_id, product_name, unit_price, unit_cost, quantity, subtotal] = params;
+      return [insertRow('sale_items', { sale_id, product_id, product_name, unit_price, unit_cost, quantity, subtotal })];
     }
     if (upper.startsWith('SELECT') && upper.includes('FROM SALE_ITEMS')) {
       return [applyWhere(state.tables.sale_items, sql, params)];
     }
 
-    // ---- SALE PAYMENTS ----
-    if (upper.startsWith('INSERT INTO SALE_PAYMENTS')) {
-      const [sale_id, payment_method, amount, reference_code, received_by] = params;
-      return [insertRow('sale_payments', { sale_id, payment_method, amount, reference_code, received_by })];
+    // ---- PAYMENTS ----
+    if (upper.startsWith('INSERT INTO PAYMENTS')) {
+      const [sale_id, payment_mode, total_amount, received_by] = params;
+      return [insertRow('payments', { sale_id, payment_mode, total_amount, status: 'COMPLETED', received_by, reversed_at: null })];
     }
-    if (upper.startsWith('SELECT') && upper.includes('FROM SALE_PAYMENTS')) {
-      return [applyWhere(state.tables.sale_payments, sql, params)];
+    if (upper.startsWith('SELECT') && upper.includes('FROM PAYMENTS')) {
+      return [applyWhere(state.tables.payments, sql, params)];
+    }
+    if (upper.startsWith('UPDATE PAYMENTS')) {
+      const { updates, remainingParams } = parseSetFields(sql, params);
+      const rows = state.tables.payments.filter((p) => p.sale_id == remainingParams[0]);
+      rows.forEach((p) => Object.assign(p, updates, { updated_at: nowIso() }));
+      return [{ affectedRows: rows.length }];
+    }
+
+    // ---- PAYMENT ALLOCATIONS ----
+    if (upper.startsWith('INSERT INTO PAYMENT_ALLOCATIONS')) {
+      const [payment_id, sale_id, method, amount, customer_id, reference_code, notes] = params;
+      return [insertRow('payment_allocations', { payment_id, sale_id, method, amount, customer_id, reference_code, status: 'COMPLETED', notes })];
+    }
+    if (upper.startsWith('SELECT') && upper.includes('FROM PAYMENT_ALLOCATIONS')) {
+      const enriched = applyWhere(state.tables.payment_allocations, sql, params).map((pa) => {
+        const c = state.tables.customers.find((x) => x.id === pa.customer_id);
+        return { ...pa, customer_name: c?.full_name || null };
+      });
+      return [enriched];
+    }
+    if (upper.startsWith('UPDATE PAYMENT_ALLOCATIONS')) {
+      const { updates, remainingParams } = parseSetFields(sql, params);
+      const rows = state.tables.payment_allocations.filter((pa) => pa.sale_id == remainingParams[0]);
+      rows.forEach((pa) => Object.assign(pa, updates, { updated_at: nowIso() }));
+      return [{ affectedRows: rows.length }];
     }
 
     // ---- DEBTS ----
     if (upper.startsWith('INSERT INTO DEBTS')) {
-      const [customer_id, sale_id, principal_amount, remaining_balance, due_date, notes, created_by] = params;
+      const [borrow_id, customer_id, sale_id, payment_allocation_id, principal_amount, outstanding_balance, due_date, notes, created_by] = params;
       return [insertRow('debts', {
-        customer_id, sale_id, principal_amount, amount_paid: 0, remaining_balance,
-        status: 'open', due_date, notes, created_by,
+        borrow_id, customer_id, sale_id, payment_allocation_id,
+        principal_amount, amount_paid: 0, outstanding_balance,
+        status: 'OPEN', due_date, notes, created_by,
       })];
     }
     if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM DEBTS')) {
@@ -611,23 +551,58 @@ export function createMockPool() {
       return [{ affectedRows: debt ? 1 : 0 }];
     }
 
-    // ---- DEBT PAYMENTS ----
-    if (upper.startsWith('INSERT INTO DEBT_PAYMENTS')) {
-      const [debt_id, customer_id, amount, payment_method, reference_code, notes, received_by] = params;
-      return [insertRow('debt_payments', { debt_id, customer_id, amount, payment_method, reference_code, notes, received_by })];
+    // ---- DEBT REPAYMENTS ----
+    if (upper.startsWith('INSERT INTO DEBT_REPAYMENTS')) {
+      const [debt_id, customer_id, amount, method, reference_code, notes, received_by] = params;
+      return [insertRow('debt_repayments', { debt_id, customer_id, amount, method, reference_code, notes, received_by })];
     }
-    if (upper.startsWith('SELECT') && upper.includes('FROM DEBT_PAYMENTS')) {
-      const enriched = applyWhere(state.tables.debt_payments, sql, params).map((dp) => {
+    if (upper.startsWith('SELECT') && upper.includes('FROM DEBT_REPAYMENTS')) {
+      const enriched = applyWhere(state.tables.debt_repayments, sql, params).map((dp) => {
         const u = state.tables.users.find((x) => x.id === dp.received_by);
         return { ...dp, received_by_name: u?.full_name || null };
       });
       return [enriched];
     }
 
+    // ---- INVENTORY MOVEMENTS ----
+    if (upper.startsWith('INSERT INTO INVENTORY_MOVEMENTS')) {
+      const [
+        product_id, movement_type, quantity, quantity_before, quantity_after,
+        unit_cost, transport_expense, loading_expense, other_expense, total_acquisition_cost,
+        supplier_id, reason, damage_or_expiry_details, movement_date,
+        reference_type, reference_id, performed_by,
+      ] = params;
+      return [insertRow('inventory_movements', {
+        product_id, movement_type, quantity, quantity_before, quantity_after,
+        unit_cost, transport_expense, loading_expense, other_expense, total_acquisition_cost,
+        supplier_id, reason, damage_or_expiry_details, movement_date,
+        reference_type, reference_id, performed_by,
+      })];
+    }
+    if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM INVENTORY_MOVEMENTS')) {
+      return [[{ total: applyWhere(state.tables.inventory_movements, sql, params).length }]];
+    }
+    if (upper.startsWith('SELECT') && upper.includes('FROM INVENTORY_MOVEMENTS')) {
+      const enriched = applyWhere(state.tables.inventory_movements, sql, params).map((im) => {
+        const p = state.tables.products.find((x) => x.id === im.product_id);
+        const s = state.tables.suppliers.find((x) => x.id === im.supplier_id);
+        const u = state.tables.users.find((x) => x.id === im.performed_by);
+        return {
+          ...im,
+          product_name: p?.name || null,
+          product_sku: p?.sku || null,
+          supplier_name: s?.name || null,
+          performed_by_name: u?.full_name || null,
+        };
+      });
+      enriched.sort((a, b) => b.id - a.id);
+      return [applyLimitOffset(enriched, sql, params)];
+    }
+
     // ---- EXPENSES ----
     if (upper.startsWith('INSERT INTO EXPENSES')) {
-      const [category, title, amount, payment_method, expense_date, reference_code, notes, recorded_by] = params;
-      return [insertRow('expenses', { category, title, amount, payment_method, expense_date, reference_code, notes, recorded_by })];
+      const [category, title, amount, payment_method, expense_date, reference_code, reference_type, reference_id, notes, recorded_by] = params;
+      return [insertRow('expenses', { category, title, amount, payment_method, expense_date, reference_code, reference_type, reference_id, notes, recorded_by })];
     }
     if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM EXPENSES')) {
       return [[{ total: applyWhere(state.tables.expenses, sql, params).length }]];
@@ -645,11 +620,6 @@ export function createMockPool() {
       if (exp) Object.assign(exp, updates, { updated_at: nowIso() });
       return [{ affectedRows: exp ? 1 : 0 }];
     }
-    if (upper.startsWith('DELETE FROM EXPENSES')) {
-      const before = state.tables.expenses.length;
-      state.tables.expenses = state.tables.expenses.filter((e) => e.id != params[0]);
-      return [{ affectedRows: before - state.tables.expenses.length }];
-    }
 
     // ---- NOTIFICATIONS ----
     if (upper.startsWith('INSERT INTO NOTIFICATIONS')) {
@@ -662,7 +632,7 @@ export function createMockPool() {
     if (upper.startsWith('SELECT COUNT(*) AS UNREAD_COUNT FROM NOTIFICATIONS')) {
       const [uid, role] = params;
       const unread = state.tables.notifications.filter(
-        (n) => Number(n.is_read) === 0 && (n.user_id == uid || n.target_role === role || n.target_role === 'all')
+        (n) => Number(n.is_read) === 0 && (n.user_id == uid || n.target_role === role || n.target_role === 'ALL')
       );
       return [[{ unread_count: unread.length }]];
     }
@@ -675,7 +645,7 @@ export function createMockPool() {
         const [uid, role] = params;
         let count = 0;
         for (const n of state.tables.notifications) {
-          if (Number(n.is_read) === 0 && (n.user_id == uid || n.target_role === role || n.target_role === 'all')) {
+          if (Number(n.is_read) === 0 && (n.user_id == uid || n.target_role === role || n.target_role === 'ALL')) {
             n.is_read = 1;
             n.read_at = nowIso();
             count++;
@@ -693,8 +663,8 @@ export function createMockPool() {
 
     // ---- AUDIT LOGS ----
     if (upper.startsWith('INSERT INTO AUDIT_LOGS')) {
-      const [user_id, action, entity_type, entity_id, details, ip_address, user_agent] = params;
-      return [insertRow('audit_logs', { user_id, action, entity_type, entity_id, details: details ? JSON.parse(details) : null, ip_address, user_agent })];
+      const [user_id, action, entity_type, entity_id, metadata, ip_address, user_agent] = params;
+      return [insertRow('audit_logs', { user_id, action, entity_type, entity_id, metadata: metadata ? JSON.parse(metadata) : null, ip_address, user_agent })];
     }
     if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM AUDIT_LOGS')) {
       return [[{ total: applyWhere(state.tables.audit_logs, sql, params).length }]];
@@ -708,6 +678,33 @@ export function createMockPool() {
       return [applyLimitOffset(enriched, sql, params)];
     }
 
+    // ---- PRODUCT REQUESTS ----
+    if (upper.startsWith('INSERT INTO PRODUCT_REQUESTS')) {
+      const [product_name, category, requested_quantity, unit, notes, requested_by] = params;
+      return [insertRow('product_requests', {
+        product_name, category, requested_quantity, unit, notes, status: 'PENDING',
+        requested_by, handled_by: null, handler_notes: null, handled_at: null,
+      })];
+    }
+    if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM PRODUCT_REQUESTS')) {
+      return [[{ total: applyWhere(state.tables.product_requests, sql, params).length }]];
+    }
+    if (upper.startsWith('SELECT') && upper.includes('FROM PRODUCT_REQUESTS')) {
+      const enriched = applyWhere(state.tables.product_requests, sql, params).map((pr) => {
+        const u = state.tables.users.find((x) => x.id === pr.requested_by);
+        const h = state.tables.users.find((x) => x.id === pr.handled_by);
+        return { ...pr, requested_by_name: u?.full_name || null, handled_by_name: h?.full_name || null };
+      });
+      enriched.sort((a, b) => b.id - a.id);
+      return [applyLimitOffset(enriched, sql, params)];
+    }
+    if (upper.startsWith('UPDATE PRODUCT_REQUESTS')) {
+      const { updates, remainingParams } = parseSetFields(sql, params);
+      const pr = state.tables.product_requests.find((x) => x.id == remainingParams[0]);
+      if (pr) Object.assign(pr, updates, { updated_at: nowIso() });
+      return [{ affectedRows: pr ? 1 : 0 }];
+    }
+
     throw new Error(`MockDB unhandled query: ${sql}`);
   }
 
@@ -715,13 +712,16 @@ export function createMockPool() {
     reset() {
       state = createInitialState();
     },
+    seedUser(user) {
+      return insertRow('users', user);
+    },
     query: executeQuery,
     async getConnection() {
       let snapshot = null;
       return {
         query: executeQuery,
         async beginTransaction() {
-          snapshot = cloneTables(state);
+          snapshot = cloneState(state);
         },
         async commit() {
           snapshot = null;

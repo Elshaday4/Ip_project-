@@ -1,15 +1,7 @@
 import { query } from '../config/db.js';
 
 export async function findById(id, connection = null) {
-  const rows = await query(
-    `SELECT p.*, c.name AS category_name, s.name AS supplier_name
-     FROM products p
-     LEFT JOIN categories c ON c.id = p.category_id
-     LEFT JOIN suppliers s ON s.id = p.supplier_id
-     WHERE p.id = ?`,
-    [id],
-    connection
-  );
+  const rows = await query('SELECT * FROM products WHERE id = ?', [id], connection);
   return rows[0] || null;
 }
 
@@ -29,7 +21,7 @@ export async function findByBarcode(barcode, connection = null) {
 }
 
 export async function findAll(
-  { search, categoryId, supplierId, lowStock, isActive, sortField = 'created_at', sortOrder = 'DESC', limit = 20, offset = 0 } = {},
+  { search, category, lowStock, isActive, sortField = 'created_at', sortOrder = 'DESC', limit = 20, offset = 0 } = {},
   connection = null
 ) {
   const where = [];
@@ -37,58 +29,40 @@ export async function findAll(
 
   if (search) {
     const like = `%${search}%`;
-    where.push('(p.name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ?)');
+    where.push('(name LIKE ? OR sku LIKE ? OR barcode LIKE ?)');
     params.push(like, like, like);
   }
-  if (categoryId) {
-    where.push('p.category_id = ?');
-    params.push(Number(categoryId));
-  }
-  if (supplierId) {
-    where.push('p.supplier_id = ?');
-    params.push(Number(supplierId));
+  if (category) {
+    where.push('category = ?');
+    params.push(category);
   }
   if (lowStock === true || lowStock === 'true' || lowStock === '1') {
-    where.push('p.stock_quantity <= p.reorder_level');
+    where.push('stock_quantity <= reorder_level');
   }
   if (isActive !== undefined && isActive !== null && isActive !== '') {
-    where.push('p.is_active = ?');
+    where.push('is_active = ?');
     params.push(isActive === true || isActive === '1' || isActive === 'true' ? 1 : 0);
   }
 
-  const allowedSort = ['name', 'sku', 'selling_price', 'cost_price', 'stock_quantity', 'created_at'];
-  const orderBy = allowedSort.includes(sortField) ? `p.${sortField}` : 'p.created_at';
+  const allowedSort = ['name', 'sku', 'category', 'selling_price', 'cost_price', 'stock_quantity', 'created_at'];
+  const orderBy = allowedSort.includes(sortField) ? sortField : 'created_at';
   const dir = sortOrder === 'ASC' ? 'ASC' : 'DESC';
 
   const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const countRows = await query(
-    `SELECT COUNT(*) AS total FROM products p ${whereClause}`,
-    params,
-    connection
-  );
+  const countRows = await query(`SELECT COUNT(*) AS total FROM products ${whereClause}`, params, connection);
   const rows = await query(
-    `SELECT p.*, c.name AS category_name, s.name AS supplier_name
-     FROM products p
-     LEFT JOIN categories c ON c.id = p.category_id
-     LEFT JOIN suppliers s ON s.id = p.supplier_id
-     ${whereClause}
-     ORDER BY ${orderBy} ${dir}
-     LIMIT ? OFFSET ?`,
+    `SELECT * FROM products ${whereClause} ORDER BY ${orderBy} ${dir} LIMIT ? OFFSET ?`,
     [...params, limit, offset],
     connection
   );
-
   return { rows, total: Number(countRows[0]?.total || 0) };
 }
 
 export async function findLowStock(connection = null) {
   return query(
-    `SELECT p.*, c.name AS category_name, s.name AS supplier_name
-     FROM products p
-     LEFT JOIN categories c ON c.id = p.category_id
-     LEFT JOIN suppliers s ON s.id = p.supplier_id
-     WHERE p.is_active = 1 AND p.stock_quantity <= p.reorder_level
-     ORDER BY p.stock_quantity ASC, p.name ASC`,
+    `SELECT * FROM products
+     WHERE is_active = 1 AND stock_quantity <= reorder_level
+     ORDER BY stock_quantity ASC, name ASC`,
     [],
     connection
   );
@@ -97,23 +71,21 @@ export async function findLowStock(connection = null) {
 export async function create(data, connection = null) {
   const result = await query(
     `INSERT INTO products (
-      sku, barcode, name, category_id, supplier_id, unit,
+      sku, barcode, name, category, unit,
       cost_price, selling_price, stock_quantity, reorder_level,
-      description, image_url, is_active
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      description, is_active
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
     [
       data.sku,
       data.barcode || null,
       data.name,
-      data.category_id || null,
-      data.supplier_id || null,
+      data.category || 'General',
       data.unit || 'pcs',
       data.cost_price,
       data.selling_price,
       data.stock_quantity ?? 0,
       data.reorder_level ?? 5,
       data.description || null,
-      data.image_url || null,
     ],
     connection
   );
@@ -127,14 +99,12 @@ export async function update(id, data, connection = null) {
     'sku',
     'barcode',
     'name',
-    'category_id',
-    'supplier_id',
+    'category',
     'unit',
     'cost_price',
     'selling_price',
     'reorder_level',
     'description',
-    'image_url',
     'is_active',
   ];
 
@@ -150,11 +120,11 @@ export async function update(id, data, connection = null) {
   return findById(id, connection);
 }
 
-export async function updateStock(id, newStockQuantity, unitCost = undefined, connection = null) {
-  if (unitCost !== undefined && unitCost !== null) {
+export async function updateStock(id, newStockQuantity, costPrice = undefined, connection = null) {
+  if (costPrice !== undefined && costPrice !== null) {
     await query(
       'UPDATE products SET stock_quantity = ?, cost_price = ? WHERE id = ?',
-      [newStockQuantity, unitCost, id],
+      [newStockQuantity, costPrice, id],
       connection
     );
   } else {
@@ -163,7 +133,7 @@ export async function updateStock(id, newStockQuantity, unitCost = undefined, co
   return findById(id, connection);
 }
 
-export async function remove(id, connection = null) {
+export async function deactivate(id, connection = null) {
   await query('UPDATE products SET is_active = 0 WHERE id = ?', [id], connection);
   return findById(id, connection);
 }

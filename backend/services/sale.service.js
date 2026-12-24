@@ -1,53 +1,56 @@
 import { withTransaction } from '../config/db.js';
 import * as saleModel from '../models/sale.model.js';
+import * as paymentModel from '../models/payment.model.js';
 import * as productModel from '../models/product.model.js';
 import * as customerModel from '../models/customer.model.js';
 import * as inventoryModel from '../models/inventory.model.js';
 import * as debtModel from '../models/debt.model.js';
-import { badRequest, conflict, notFound } from '../utils/AppError.js';
+import { badRequest, conflict, forbidden, notFound } from '../utils/AppError.js';
 import { roundMoney, roundQty } from '../utils/money.js';
-import { generateReceiptNumber } from '../utils/receipt.js';
-import { AUDIT_ACTIONS } from '../config/constants.js';
+import { generateBorrowId, generateReceiptNumber } from '../utils/receipt.js';
+import { AUDIT_ACTIONS, ROLES } from '../config/constants.js';
 import { recordAudit } from './auditLog.service.js';
-import { checkAndNotifyStockLevel, createNotification } from './notification.service.js';
+import { checkAndNotifyLowStock, createNotification } from './notification.service.js';
 
-export async function listSales(filters, pagination) {
-  return saleModel.findAll({ ...filters, ...pagination });
+export async function listSales(filters, pagination, actor) {
+  const effectiveFilters = { ...filters };
+  // Cashiers view their own sales history
+  if (actor.role === ROLES.CASHIER) {
+    effectiveFilters.cashierId = actor.id;
+  }
+  return saleModel.findAll({ ...effectiveFilters, ...pagination });
 }
 
-export async function getSaleById(id) {
+export async function getSaleById(id, actor) {
   const sale = await saleModel.findById(id);
   if (!sale) throw notFound('Sale not found');
+  if (actor.role === ROLES.CASHIER && sale.cashier_id !== actor.id) {
+    throw forbidden('You can only view your own sales');
+  }
   return sale;
 }
 
-export async function getSaleByReceipt(receiptNumber) {
+export async function getSaleByReceipt(receiptNumber, actor) {
   const sale = await saleModel.findByReceiptNumber(receiptNumber);
   if (!sale) throw notFound('Sale receipt not found');
+  if (actor.role === ROLES.CASHIER && sale.cashier_id !== actor.id) {
+    throw forbidden('You can only view your own sales');
+  }
   return sale;
 }
 
 /**
- * Creates a multi-product sale inside a single MySQL transaction:
- * - Locks products with FOR UPDATE and verifies stock
- * - Calculates subtotal, discounts, tax, and total
- * - Validates split payments (cash, telebirr, cbe_birr, bank_transfer, card, borrow)
- * - Enforces customer & credit limit when borrow amount > 0
- * - Deducts stock & creates inventory movements
- * - Creates debt record & updates customer.current_debt if borrowed
- * - Triggers low-stock / debt notifications and audit log
+ * Multi-product sale creation inside a single MySQL transaction:
+ * - Ignores any client-supplied prices or totals (strictly server-calculated from DB)
+ * - Uses FOR UPDATE row locking to prevent concurrent overselling
+ * - Validates dynamic payment allocations (CASH, BANK, BORROW, MULTIPLE)
+ * - Supports multiple BORROW allocations linked to DIFFERENT customers in one sale
+ * - Deducts stock once, creates inventory movements, creates debt records with unique Borrow IDs,
+ *   sends notifications, logs audit trail, and rolls back everything on any failure.
  */
 export async function createSale(payload, actor, meta = {}) {
   return withTransaction(async (connection) => {
-    let customer = null;
-    if (payload.customer_id) {
-      customer = await customerModel.findByIdForUpdate(payload.customer_id, connection);
-      if (!customer || !customer.is_active) {
-        throw badRequest('Selected customer does not exist or is inactive');
-      }
-    }
-
-    // Aggregate quantities per product_id in case same product appears multiple times
+    // 1. Aggregate requested quantities per product
     const requestedQtyMap = new Map();
     for (const item of payload.items) {
       const pid = Number(item.product_id);
@@ -55,12 +58,12 @@ export async function createSale(payload, actor, meta = {}) {
       requestedQtyMap.set(pid, roundQty((requestedQtyMap.get(pid) || 0) + q));
     }
 
-    // Lock and load each product
+    // 2. Lock and validate every product with FOR UPDATE
     const lockedProducts = new Map();
     for (const [productId, totalQty] of requestedQtyMap.entries()) {
       const product = await productModel.findByIdForUpdate(productId, connection);
       if (!product || !product.is_active) {
-        throw badRequest(`Product ID ${productId} not found or inactive`);
+        throw badRequest(`Product ID ${productId} not found or inactive`, null, 'INVALID_PRODUCT');
       }
       if (roundQty(product.stock_quantity) < totalQty) {
         throw badRequest(
@@ -72,24 +75,17 @@ export async function createSale(payload, actor, meta = {}) {
       lockedProducts.set(productId, product);
     }
 
-    // Calculate line items and subtotal
+    // 3. Server-side subtotal and grand total calculation (NEVER trust client prices/totals)
     const saleItems = [];
-    let subtotal = 0;
+    let grandTotal = 0;
 
     for (const rawItem of payload.items) {
       const product = lockedProducts.get(Number(rawItem.product_id));
       const qty = roundQty(rawItem.quantity);
-      const unitPrice = rawItem.unit_price !== undefined ? roundMoney(rawItem.unit_price) : roundMoney(product.selling_price);
+      const unitPrice = roundMoney(product.selling_price);
       const unitCost = roundMoney(product.cost_price);
-      const lineDiscount = roundMoney(rawItem.discount_amount || 0);
-      const grossLine = roundMoney(unitPrice * qty);
-
-      if (lineDiscount > grossLine) {
-        throw badRequest(`Line discount for ${product.name} cannot exceed line total`);
-      }
-
-      const lineTotal = roundMoney(grossLine - lineDiscount);
-      subtotal = roundMoney(subtotal + lineTotal);
+      const subtotal = roundMoney(unitPrice * qty);
+      grandTotal = roundMoney(grandTotal + subtotal);
 
       saleItems.push({
         product_id: product.id,
@@ -97,122 +93,138 @@ export async function createSale(payload, actor, meta = {}) {
         unit_price: unitPrice,
         unit_cost: unitCost,
         quantity: qty,
-        discount_amount: lineDiscount,
-        line_total: lineTotal,
+        subtotal,
       });
     }
 
-    const discountAmount = roundMoney(payload.discount_amount || 0);
-    if (discountAmount > subtotal) {
-      throw badRequest('Sale discount cannot exceed subtotal');
+    // 4. Normalize and validate dynamic payment allocations
+    const paymentMode = payload.payment_mode;
+    let allocations = [];
+
+    if (Array.isArray(payload.allocations) && payload.allocations.length > 0) {
+      allocations = payload.allocations.map((a) => ({
+        method: a.method,
+        amount: roundMoney(a.amount),
+        customer_id: a.customer_id ? Number(a.customer_id) : null,
+        reference_code: a.reference_code ? String(a.reference_code).trim() : null,
+        due_date: a.due_date || payload.due_date || null,
+        notes: a.notes || null,
+      }));
+    } else if (paymentMode === 'MULTIPLE') {
+      throw badRequest('allocations array is required for MULTIPLE payment_mode', null, 'ALLOCATIONS_REQUIRED');
+    } else {
+      allocations = [
+        {
+          method: paymentMode,
+          amount: grandTotal,
+          customer_id: payload.customer_id ? Number(payload.customer_id) : null,
+          reference_code: payload.reference_code ? String(payload.reference_code).trim() : null,
+          due_date: payload.due_date || null,
+          notes: null,
+        },
+      ];
     }
 
-    const taxAmount = roundMoney(payload.tax_amount || 0);
-    const totalAmount = roundMoney(subtotal - discountAmount + taxAmount);
+    if (paymentMode === 'MULTIPLE' && allocations.length < 2) {
+      throw badRequest('MULTIPLE payment_mode requires at least 2 payment allocations', null, 'INVALID_ALLOCATIONS');
+    }
 
-    // Process split payments (default to single full cash payment if omitted)
-    const rawPayments =
-      Array.isArray(payload.payments) && payload.payments.length > 0
-        ? payload.payments
-        : [{ payment_method: 'cash', amount: totalAmount }];
+    if (paymentMode !== 'MULTIPLE' && allocations.some((a) => a.method !== paymentMode)) {
+      throw badRequest(
+        `All payment allocations must use method '${paymentMode}' when payment_mode is '${paymentMode}'`,
+        null,
+        'ALLOCATION_MODE_MISMATCH'
+      );
+    }
 
-    const payments = rawPayments.map((p) => ({
-      payment_method: p.payment_method,
-      amount: roundMoney(p.amount),
-      reference_code: p.reference_code ? String(p.reference_code).trim() : null,
-    }));
+    const allocationsTotal = roundMoney(allocations.reduce((acc, a) => acc + a.amount, 0));
+    if (allocationsTotal !== grandTotal) {
+      throw badRequest(
+        `Payment allocations total (${allocationsTotal}) must equal sale total (${grandTotal})`,
+        { sale_total: grandTotal, allocations_total: allocationsTotal },
+        'PAYMENT_TOTAL_MISMATCH'
+      );
+    }
 
-    let paidTotal = 0;
-    let borrowTotal = 0;
-    let cashTotal = 0;
-
-    for (const p of payments) {
-      if (p.payment_method === 'borrow') {
-        borrowTotal = roundMoney(borrowTotal + p.amount);
-      } else {
-        paidTotal = roundMoney(paidTotal + p.amount);
-        if (p.payment_method === 'cash') {
-          cashTotal = roundMoney(cashTotal + p.amount);
+    // Validate customers exist for every BORROW allocation
+    for (const alloc of allocations) {
+      if (alloc.method === 'BORROW') {
+        if (!alloc.customer_id) {
+          throw badRequest(
+            'customer_id is required for every BORROW payment allocation',
+            null,
+            'CUSTOMER_REQUIRED_FOR_BORROW'
+          );
+        }
+        const customer = await customerModel.findById(alloc.customer_id, connection);
+        if (!customer || !customer.is_active) {
+          throw badRequest(`Customer ID ${alloc.customer_id} not found or inactive`, null, 'INVALID_CUSTOMER');
         }
       }
     }
 
-    const coveredTotal = roundMoney(paidTotal + borrowTotal);
-    if (coveredTotal < totalAmount) {
-      throw badRequest(
-        `Insufficient payment amount. Total: ${totalAmount}, provided: ${coveredTotal}`,
-        { total_amount: totalAmount, provided_amount: coveredTotal },
-        'INSUFFICIENT_PAYMENT'
-      );
-    }
-
-    const overpaid = roundMoney(coveredTotal - totalAmount);
-    if (overpaid > cashTotal) {
-      throw badRequest(
-        'Overpayment is only allowed when paying with cash (for change return).'
-      );
-    }
-
-    const changeAmount = overpaid;
-    const netAmountPaid = roundMoney(paidTotal - changeAmount);
-
-    // Validate customer and credit limit for borrow sales
-    if (borrowTotal > 0) {
-      if (!customer) {
-        throw badRequest(
-          'A customer must be selected for borrow/credit sales',
-          null,
-          'CUSTOMER_REQUIRED_FOR_BORROW'
-        );
-      }
-      const creditLimit = roundMoney(customer.credit_limit);
-      const currentDebt = roundMoney(customer.current_debt);
-      if (creditLimit > 0 && roundMoney(currentDebt + borrowTotal) > creditLimit) {
-        throw badRequest(
-          `Credit limit exceeded for ${customer.full_name}. Limit: ${creditLimit}, current debt: ${currentDebt}, requested borrow: ${borrowTotal}`,
-          {
-            credit_limit: creditLimit,
-            current_debt: currentDebt,
-            requested_borrow: borrowTotal,
-          },
-          'CREDIT_LIMIT_EXCEEDED'
-        );
-      }
-    }
-
-    let paymentStatus = 'paid';
-    if (borrowTotal >= totalAmount && netAmountPaid === 0) {
-      paymentStatus = 'unpaid';
-    } else if (borrowTotal > 0) {
-      paymentStatus = 'partial';
-    }
-
+    // 5. Create sale record
     const receiptNumber = generateReceiptNumber();
-
     const saleId = await saleModel.createSale(
       {
         receipt_number: receiptNumber,
-        customer_id: customer ? customer.id : null,
         cashier_id: actor.id,
-        subtotal,
-        discount_amount: discountAmount,
-        tax_amount: taxAmount,
-        total_amount: totalAmount,
-        amount_paid: netAmountPaid,
-        debt_amount: borrowTotal,
-        change_amount: changeAmount,
-        payment_status: paymentStatus,
+        subtotal: grandTotal,
+        total_amount: grandTotal,
+        payment_mode: paymentMode,
         notes: payload.notes || null,
       },
       connection
     );
 
-    // Insert sale items
+    // 6. Create sale items
     for (const item of saleItems) {
       await saleModel.createSaleItem({ sale_id: saleId, ...item }, connection);
     }
 
-    // Deduct stock per product and record inventory movements
+    // 7. Create payment & payment_allocations + debts for BORROW allocations
+    const paymentId = await paymentModel.createPayment(
+      {
+        sale_id: saleId,
+        payment_mode: paymentMode,
+        total_amount: grandTotal,
+        received_by: actor.id,
+      },
+      connection
+    );
+
+    for (const alloc of allocations) {
+      const allocationId = await paymentModel.createAllocation(
+        {
+          payment_id: paymentId,
+          sale_id: saleId,
+          method: alloc.method,
+          amount: alloc.amount,
+          customer_id: alloc.customer_id,
+          reference_code: alloc.reference_code,
+          notes: alloc.notes,
+        },
+        connection
+      );
+
+      if (alloc.method === 'BORROW') {
+        await debtModel.create(
+          {
+            borrow_id: generateBorrowId(),
+            customer_id: alloc.customer_id,
+            sale_id: saleId,
+            payment_allocation_id: allocationId,
+            principal_amount: alloc.amount,
+            due_date: alloc.due_date || null,
+            notes: alloc.notes || `Credit from sale ${receiptNumber}`,
+            created_by: actor.id,
+          },
+          connection
+        );
+      }
+    }
+
+    // 8. Deduct stock exactly once & create inventory movements & check low stock
     for (const [productId, totalQty] of requestedQtyMap.entries()) {
       const product = lockedProducts.get(productId);
       const before = roundQty(product.stock_quantity);
@@ -223,98 +235,67 @@ export async function createSale(payload, actor, meta = {}) {
       await inventoryModel.createMovement(
         {
           product_id: productId,
-          supplier_id: product.supplier_id || null,
-          movement_type: 'sale',
-          quantity_change: -totalQty,
+          movement_type: 'SALE',
+          quantity: totalQty,
           quantity_before: before,
           quantity_after: after,
           unit_cost: product.cost_price,
-          reference_type: 'sale',
-          reference_id: saleId,
           reason: `Sale ${receiptNumber}`,
+          reference_type: 'SALE',
+          reference_id: saleId,
           performed_by: actor.id,
         },
         connection
       );
 
-      await checkAndNotifyStockLevel(updatedProduct, connection);
+      await checkAndNotifyLowStock(updatedProduct, connection);
     }
 
-    // Insert split payments
-    for (const p of payments) {
-      await saleModel.createSalePayment(
-        {
-          sale_id: saleId,
-          payment_method: p.payment_method,
-          amount: p.amount,
-          reference_code: p.reference_code,
-          received_by: actor.id,
-        },
-        connection
-      );
-    }
+    // 9. Notify Owner of completed sale
+    await createNotification(
+      {
+        target_role: ROLES.OWNER,
+        type: 'SALE_COMPLETED',
+        title: `Sale Completed: ${receiptNumber}`,
+        message: `${actor.full_name} completed a ${paymentMode} sale totaling ${grandTotal.toFixed(2)} ETB.`,
+        reference_type: 'sale',
+        reference_id: saleId,
+      },
+      connection
+    );
 
-    // Create debt record if borrow amount > 0
-    let debtRecord = null;
-    if (borrowTotal > 0 && customer) {
-      debtRecord = await debtModel.create(
-        {
-          customer_id: customer.id,
-          sale_id: saleId,
-          principal_amount: borrowTotal,
-          due_date: payload.debt_due_date || null,
-          notes: `Credit from sale ${receiptNumber}`,
-          created_by: actor.id,
-        },
-        connection
-      );
-
-      const newDebt = roundMoney(Number(customer.current_debt) + borrowTotal);
-      await customerModel.updateDebt(customer.id, newDebt, connection);
-
-      await createNotification(
-        {
-          target_role: 'owner',
-          type: 'debt_created',
-          title: `New Credit Sale: ${customer.full_name}`,
-          message: `${customer.full_name} borrowed ${borrowTotal.toFixed(2)} ETB on receipt ${receiptNumber}.`,
-          reference_type: 'debt',
-          reference_id: debtRecord.id,
-        },
-        connection
-      );
-    }
-
+    // 10. Audit log
     await recordAudit(
       {
         userId: actor.id,
         action: AUDIT_ACTIONS.SALE_CREATE,
         entityType: 'sale',
         entityId: saleId,
-        details: {
+        metadata: {
           receipt_number: receiptNumber,
-          total_amount: totalAmount,
-          amount_paid: netAmountPaid,
-          debt_amount: borrowTotal,
-          payment_status: paymentStatus,
+          total_amount: grandTotal,
+          payment_mode: paymentMode,
           item_count: saleItems.length,
+          allocation_count: allocations.length,
         },
         ...meta,
       },
       connection
     );
 
-    const createdSale = await saleModel.findById(saleId, connection);
-    return { ...createdSale, debt: debtRecord };
+    return saleModel.findById(saleId, connection);
   });
 }
 
 /**
- * Cancels a completed sale:
- * - Restores stock for all sale items & records 'sale_cancellation' movements
- * - Cancels linked debt (if any) and reduces customer.current_debt by remaining balance
- * - Marks sale as cancelled
- * - Creates notification & audit log
+ * Sale cancellation inside a single MySQL transaction:
+ * - Cashiers can cancel THEIR OWN sales without Owner approval
+ * - Owner can cancel any sale
+ * - Mandatory reason, never physically deletes sale, prevents duplicate cancellation
+ * - Restores stock exactly once & creates SALE_CANCELLATION inventory movements
+ * - Marks payment and payment_allocations as REVERSED
+ * - Reverses all linked debts (status = CANCELLED, outstanding_balance = 0)
+ * - Notifies Owner and records audit log
  */
 export async function cancelSale(id, payload, actor, meta = {}) {
   const reason = payload.reason.trim();
@@ -322,13 +303,18 @@ export async function cancelSale(id, payload, actor, meta = {}) {
   return withTransaction(async (connection) => {
     const sale = await saleModel.findByIdForUpdate(id, connection);
     if (!sale) throw notFound('Sale not found');
-    if (sale.status === 'cancelled') {
+
+    if (actor.role === ROLES.CASHIER && sale.cashier_id !== actor.id) {
+      throw forbidden('Cashiers can only cancel their own sales', 'CANNOT_CANCEL_OTHERS_SALE');
+    }
+
+    if (sale.status === 'CANCELLED') {
       throw conflict('This sale has already been cancelled', 'SALE_ALREADY_CANCELLED');
     }
 
     const items = await saleModel.findItemsBySaleId(id, connection);
 
-    // Group restoration by product_id
+    // Restore stock per product exactly once
     const restoreMap = new Map();
     for (const item of items) {
       const pid = Number(item.product_id);
@@ -347,36 +333,32 @@ export async function cancelSale(id, payload, actor, meta = {}) {
       await inventoryModel.createMovement(
         {
           product_id: productId,
-          supplier_id: product.supplier_id || null,
-          movement_type: 'sale_cancellation',
-          quantity_change: qty,
+          movement_type: 'SALE_CANCELLATION',
+          quantity: qty,
           quantity_before: before,
           quantity_after: after,
           unit_cost: product.cost_price,
-          reference_type: 'sale',
-          reference_id: id,
           reason: `Cancelled sale ${sale.receipt_number}: ${reason}`,
+          reference_type: 'SALE_CANCELLATION',
+          reference_id: id,
           performed_by: actor.id,
         },
         connection
       );
     }
 
-    // Reverse linked debt if exists
-    const linkedDebt = await debtModel.findBySaleId(id, connection);
-    if (linkedDebt && linkedDebt.status !== 'cancelled') {
-      const remaining = roundMoney(linkedDebt.remaining_balance);
-      await debtModel.markCancelled(linkedDebt.id, connection);
+    // Reverse payments & allocations
+    await paymentModel.reverseBySaleId(id, connection);
 
-      if (remaining > 0) {
-        const customer = await customerModel.findByIdForUpdate(linkedDebt.customer_id, connection);
-        if (customer) {
-          const nextDebt = Math.max(0, roundMoney(Number(customer.current_debt) - remaining));
-          await customerModel.updateDebt(customer.id, nextDebt, connection);
-        }
+    // Reverse linked Borrow debts
+    const linkedDebts = await debtModel.findBySaleId(id, connection);
+    for (const debt of linkedDebts) {
+      if (debt.status !== 'CANCELLED') {
+        await debtModel.markCancelled(debt.id, connection);
       }
     }
 
+    // Mark sale CANCELLED
     const cancelledSale = await saleModel.markCancelled(
       id,
       { cancelledBy: actor.id, reason },
@@ -385,8 +367,8 @@ export async function cancelSale(id, payload, actor, meta = {}) {
 
     await createNotification(
       {
-        target_role: 'owner',
-        type: 'sale_cancelled',
+        target_role: ROLES.OWNER,
+        type: 'SALE_CANCELLED',
         title: `Sale Cancelled: ${sale.receipt_number}`,
         message: `Sale ${sale.receipt_number} (${Number(sale.total_amount).toFixed(2)} ETB) was cancelled by ${actor.full_name}. Reason: ${reason}`,
         reference_type: 'sale',
@@ -401,7 +383,7 @@ export async function cancelSale(id, payload, actor, meta = {}) {
         action: AUDIT_ACTIONS.SALE_CANCEL,
         entityType: 'sale',
         entityId: id,
-        details: {
+        metadata: {
           receipt_number: sale.receipt_number,
           total_amount: Number(sale.total_amount),
           reason,

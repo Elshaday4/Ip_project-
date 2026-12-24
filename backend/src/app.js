@@ -4,8 +4,8 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import config from '../config/env.js';
-import apiRoutes from '../routes/index.js';
+import config from '../config/environment.js';
+import apiV1Routes from '../routes/index.js';
 import { apiLimiter } from '../middleware/rateLimiter.js';
 import { errorHandler, notFoundHandler } from '../middleware/errorHandler.js';
 
@@ -15,7 +15,6 @@ const frontendDir = path.resolve(__dirname, '../../frontend');
 
 const app = express();
 
-// Security & middleware
 app.disable('x-powered-by');
 app.use(
   helmet({
@@ -39,16 +38,21 @@ if (!config.isTest) {
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Static frontend hosting
+// Preserve existing root static frontend hosting
 app.use(express.static(frontendDir));
 
-// API routes
-app.use('/api', apiLimiter, apiRoutes);
+// Legacy health check path for backwards compatibility
+app.get('/api/health', (_req, res) => {
+  res.status(200).json({ status: 'ok', service: 'SuqFlow API', version: 'v1' });
+});
 
-// 404 handler for unknown API routes
+// Versioned REST API
+app.use('/api/v1', apiLimiter, apiV1Routes);
+
+// 404 for unknown API routes
 app.use('/api/*', notFoundHandler);
 
-// Global error handler
+// Centralized error handler
 app.use(errorHandler);
 
 export default app;

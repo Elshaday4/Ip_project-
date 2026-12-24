@@ -1,43 +1,21 @@
-import {
-  isNonEmptyString,
-  isNonNegativeNumber,
-  isPositiveInt,
-  isPositiveNumber,
-  pushError,
-} from './common.validator.js';
+import { body } from 'express-validator';
 
-const ADJUST_TYPES = ['adjustment_in', 'adjustment_out', 'return', 'damage'];
+export const productInValidator = [
+  body('product_id').isInt({ min: 1 }).withMessage('product_id must be a positive integer'),
+  body('quantity').isFloat({ gt: 0 }).withMessage('quantity must be greater than zero'),
+  body('purchase_cost').isFloat({ min: 0 }).withMessage('purchase_cost must be non-negative'),
+  body('supplier_id').optional({ nullable: true }).isInt({ min: 1 }).withMessage('supplier_id must be a positive integer'),
+  body('transport_expense').optional().isFloat({ min: 0 }).withMessage('transport_expense must be non-negative'),
+  body('loading_expense').optional().isFloat({ min: 0 }).withMessage('loading_expense must be non-negative'),
+  body('other_expense').optional().isFloat({ min: 0 }).withMessage('other_expense must be non-negative'),
+  body('movement_date').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('movement_date must be YYYY-MM-DD'),
+  body('reason').optional({ nullable: true }).isString().trim(),
+];
 
-export function validateRestock(body) {
-  const errors = [];
-  if (!isPositiveInt(body.product_id)) {
-    pushError(errors, 'product_id', 'product_id must be a positive integer');
-  }
-  if (!isPositiveNumber(body.quantity)) {
-    pushError(errors, 'quantity', 'quantity must be a positive number');
-  }
-  if (body.supplier_id !== undefined && body.supplier_id !== null && !isPositiveInt(body.supplier_id)) {
-    pushError(errors, 'supplier_id', 'supplier_id must be a positive integer');
-  }
-  if (body.unit_cost !== undefined && body.unit_cost !== null && !isNonNegativeNumber(body.unit_cost)) {
-    pushError(errors, 'unit_cost', 'unit_cost must be a non-negative number');
-  }
-  return errors;
-}
-
-export function validateAdjustInventory(body) {
-  const errors = [];
-  if (!isPositiveInt(body.product_id)) {
-    pushError(errors, 'product_id', 'product_id must be a positive integer');
-  }
-  if (!ADJUST_TYPES.includes(body.movement_type)) {
-    pushError(errors, 'movement_type', `movement_type must be one of: ${ADJUST_TYPES.join(', ')}`);
-  }
-  if (!isPositiveNumber(body.quantity)) {
-    pushError(errors, 'quantity', 'quantity must be a positive number');
-  }
-  if (!isNonEmptyString(body.reason)) {
-    pushError(errors, 'reason', 'Reason is required for inventory adjustments');
-  }
-  return errors;
-}
+export const productOutValidator = [
+  body('product_id').isInt({ min: 1 }).withMessage('product_id must be a positive integer'),
+  body('quantity').isFloat({ gt: 0 }).withMessage('quantity must be greater than zero'),
+  body('reason').isString().trim().notEmpty().withMessage('reason is required for Product OUT'),
+  body('damage_or_expiry_details').optional({ nullable: true }).isString().trim(),
+  body('movement_date').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('movement_date must be YYYY-MM-DD'),
+];

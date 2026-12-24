@@ -1,54 +1,9 @@
 import * as userModel from '../models/user.model.js';
 import { hashPassword, comparePassword } from '../utils/password.js';
 import { signToken } from '../utils/token.js';
-import { conflict, forbidden, notFound, unauthorized } from '../utils/AppError.js';
-import { AUDIT_ACTIONS, ROLES } from '../config/constants.js';
+import { notFound, unauthorized } from '../utils/AppError.js';
+import { AUDIT_ACTIONS } from '../config/constants.js';
 import { recordAudit } from './auditLog.service.js';
-
-export async function registerBootstrapOwner(payload, meta = {}) {
-  const totalUsers = await userModel.countAll();
-  if (totalUsers > 0) {
-    throw forbidden(
-      'Public registration is closed. Please ask the shop owner to create an account.',
-      'REGISTRATION_CLOSED'
-    );
-  }
-
-  const existingUsername = await userModel.findByUsername(payload.username.trim());
-  if (existingUsername) {
-    throw conflict('Username is already taken');
-  }
-
-  if (payload.email) {
-    const existingEmail = await userModel.findByEmail(payload.email.trim().toLowerCase());
-    if (existingEmail) {
-      throw conflict('Email is already registered');
-    }
-  }
-
-  const passwordHash = await hashPassword(payload.password);
-  const user = await userModel.create({
-    full_name: payload.full_name.trim(),
-    username: payload.username.trim(),
-    email: payload.email ? payload.email.trim().toLowerCase() : null,
-    phone: payload.phone ? String(payload.phone).trim() : null,
-    password_hash: passwordHash,
-    role: ROLES.OWNER,
-    is_active: true,
-  });
-
-  await recordAudit({
-    userId: user.id,
-    action: AUDIT_ACTIONS.USER_REGISTER,
-    entityType: 'user',
-    entityId: user.id,
-    details: { role: user.role, bootstrap: true },
-    ...meta,
-  });
-
-  const token = signToken({ sub: user.id, role: user.role, username: user.username });
-  return { token, user };
-}
 
 export async function login(payload, meta = {}) {
   const identifier = (payload.username || payload.email || '').trim();
@@ -63,9 +18,7 @@ export async function login(payload, meta = {}) {
     throw unauthorized('Invalid credentials', 'INVALID_CREDENTIALS');
   }
 
-  const updatedUser = await userModel.update(userRecord.id, {
-    last_login_at: new Date(),
-  });
+  const updatedUser = await userModel.update(userRecord.id, { last_login_at: new Date() });
 
   await recordAudit({
     userId: userRecord.id,
@@ -79,24 +32,33 @@ export async function login(payload, meta = {}) {
     sub: userRecord.id,
     role: userRecord.role,
     username: userRecord.username,
+    tv: Number(userRecord.token_version || 0),
   });
 
   return { token, user: updatedUser };
 }
 
+export async function logout(userId, meta = {}) {
+  await userModel.incrementTokenVersion(userId);
+  await recordAudit({
+    userId,
+    action: AUDIT_ACTIONS.USER_LOGOUT,
+    entityType: 'user',
+    entityId: userId,
+    ...meta,
+  });
+  return { logged_out: true };
+}
+
 export async function getProfile(userId) {
   const user = await userModel.findById(userId);
-  if (!user) {
-    throw notFound('User not found');
-  }
+  if (!user) throw notFound('User not found');
   return user;
 }
 
 export async function changePassword(userId, payload, meta = {}) {
   const userRecord = await userModel.findByIdWithPassword(userId);
-  if (!userRecord) {
-    throw notFound('User not found');
-  }
+  if (!userRecord) throw notFound('User not found');
 
   const valid = await comparePassword(payload.current_password, userRecord.password_hash);
   if (!valid) {
@@ -104,7 +66,11 @@ export async function changePassword(userId, payload, meta = {}) {
   }
 
   const passwordHash = await hashPassword(payload.new_password);
-  await userModel.update(userId, { password_hash: passwordHash });
+  const nextVersion = Number(userRecord.token_version || 0) + 1;
+  await userModel.update(userId, {
+    password_hash: passwordHash,
+    token_version: nextVersion,
+  });
 
   await recordAudit({
     userId,

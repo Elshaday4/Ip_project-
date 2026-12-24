@@ -8,6 +8,7 @@ export async function list(req, res) {
   const filters = {
     customerId: req.query.customer_id,
     status: req.query.status,
+    borrowId: req.query.borrow_id,
     overdue: req.query.overdue,
     startDate: req.query.startDate,
     endDate: req.query.endDate,
@@ -21,22 +22,22 @@ export async function getById(req, res) {
   return sendSuccess(res, debt);
 }
 
-export async function create(req, res) {
-  const debt = await debtService.createDebt(req.body, req.user, getRequestMeta(req));
-  return sendCreated(res, debt, 'Debt recorded successfully');
+export async function getByBorrowId(req, res) {
+  const debt = await debtService.getDebtByBorrowId(req.params.borrowId);
+  return sendSuccess(res, debt);
 }
 
-export async function addPayment(req, res) {
-  const result = await debtService.recordDebtPayment(
+export async function create(req, res) {
+  const debt = await debtService.createDebt(req.body, req.user, getRequestMeta(req));
+  return sendCreated(res, debt, 'Borrow record created successfully');
+}
+
+export async function addRepayment(req, res) {
+  const result = await debtService.recordRepayment(
     Number(req.params.id),
     req.body,
     req.user,
     getRequestMeta(req)
   );
-  return sendCreated(res, result, 'Debt payment recorded successfully');
-}
-
-export async function cancel(req, res) {
-  const debt = await debtService.cancelDebt(Number(req.params.id), req.user, getRequestMeta(req));
-  return sendSuccess(res, debt, 'Debt cancelled successfully');
+  return sendCreated(res, result, 'Debt repayment recorded successfully');
 }

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mysql from 'mysql2/promise';
-import config from '../config/env.js';
+import config from '../config/environment.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -50,10 +50,7 @@ async function runMigrations() {
         console.log(`Skipping already executed migration: ${file}`);
         continue;
       }
-
-      const filePath = path.join(migrationsDir, file);
-      const sql = await fs.readFile(filePath, 'utf8');
-
+      const sql = await fs.readFile(path.join(migrationsDir, file), 'utf8');
       console.log(`Running migration: ${file}`);
       await connection.query(sql);
       await connection.query('INSERT INTO schema_migrations (migration_name) VALUES (?)', [file]);

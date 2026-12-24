@@ -8,7 +8,7 @@ export async function create(data, connection = null) {
     [
       data.user_id || null,
       data.target_role || null,
-      data.type || 'system',
+      data.type || 'SYSTEM',
       data.title,
       data.message,
       data.reference_type || null,
@@ -25,12 +25,8 @@ export async function findById(id, connection = null) {
   return rows[0] || null;
 }
 
-export async function findForUser(
-  user,
-  { isRead, type, limit = 20, offset = 0 } = {},
-  connection = null
-) {
-  const where = ["(user_id = ? OR target_role = ? OR target_role = 'all')"];
+export async function findForUser(user, { isRead, type, limit = 20, offset = 0 } = {}, connection = null) {
+  const where = ["(user_id = ? OR target_role = ? OR target_role = 'ALL')"];
   const params = [user.id, user.role];
 
   if (isRead !== undefined && isRead !== null && isRead !== '') {
@@ -43,13 +39,9 @@ export async function findForUser(
   }
 
   const whereClause = `WHERE ${where.join(' AND ')}`;
-  const countRows = await query(
-    `SELECT COUNT(*) AS total FROM notifications ${whereClause}`,
-    params,
-    connection
-  );
+  const countRows = await query(`SELECT COUNT(*) AS total FROM notifications ${whereClause}`, params, connection);
   const unreadRows = await query(
-    `SELECT COUNT(*) AS unread_count FROM notifications WHERE (user_id = ? OR target_role = ? OR target_role = 'all') AND is_read = 0`,
+    `SELECT COUNT(*) AS unread_count FROM notifications WHERE (user_id = ? OR target_role = ? OR target_role = 'ALL') AND is_read = 0`,
     [user.id, user.role],
     connection
   );
@@ -67,11 +59,7 @@ export async function findForUser(
 }
 
 export async function markAsRead(id, connection = null) {
-  await query(
-    'UPDATE notifications SET is_read = 1, read_at = NOW() WHERE id = ?',
-    [id],
-    connection
-  );
+  await query('UPDATE notifications SET is_read = 1, read_at = NOW() WHERE id = ?', [id], connection);
   return findById(id, connection);
 }
 
@@ -79,7 +67,7 @@ export async function markAllAsRead(user, connection = null) {
   const result = await query(
     `UPDATE notifications
      SET is_read = 1, read_at = NOW()
-     WHERE is_read = 0 AND (user_id = ? OR target_role = ? OR target_role = 'all')`,
+     WHERE is_read = 0 AND (user_id = ? OR target_role = ? OR target_role = 'ALL')`,
     [user.id, user.role],
     connection
   );

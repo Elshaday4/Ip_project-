@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import authRoutes from './auth.routes.js';
 import userRoutes from './user.routes.js';
-import categoryRoutes from './category.routes.js';
 import productRoutes from './product.routes.js';
 import customerRoutes from './customer.routes.js';
 import supplierRoutes from './supplier.routes.js';
@@ -9,6 +8,7 @@ import inventoryRoutes from './inventory.routes.js';
 import saleRoutes from './sale.routes.js';
 import debtRoutes from './debt.routes.js';
 import expenseRoutes from './expense.routes.js';
+import productRequestRoutes from './productRequest.routes.js';
 import notificationRoutes from './notification.routes.js';
 import auditLogRoutes from './auditLog.routes.js';
 import reportRoutes from './report.routes.js';
@@ -16,12 +16,11 @@ import reportRoutes from './report.routes.js';
 const router = Router();
 
 router.get('/health', (_req, res) => {
-  res.status(200).json({ status: 'ok', service: 'SuqFlow API' });
+  res.status(200).json({ status: 'ok', service: 'SuqFlow API', version: 'v1' });
 });
 
 router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
-router.use('/categories', categoryRoutes);
 router.use('/products', productRoutes);
 router.use('/customers', customerRoutes);
 router.use('/suppliers', supplierRoutes);
@@ -29,6 +28,7 @@ router.use('/inventory', inventoryRoutes);
 router.use('/sales', saleRoutes);
 router.use('/debts', debtRoutes);
 router.use('/expenses', expenseRoutes);
+router.use('/product-requests', productRequestRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/audit-logs', auditLogRoutes);
 router.use('/reports', reportRoutes);

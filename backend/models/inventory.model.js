@@ -1,23 +1,31 @@
 import { query } from '../config/db.js';
 
 export async function createMovement(data, connection = null) {
+  const movementDate = data.movement_date || new Date().toISOString().slice(0, 10);
   const result = await query(
     `INSERT INTO inventory_movements (
-      product_id, supplier_id, movement_type, quantity_change,
-      quantity_before, quantity_after, unit_cost, reference_type,
-      reference_id, reason, performed_by
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      product_id, movement_type, quantity, quantity_before, quantity_after,
+      unit_cost, transport_expense, loading_expense, other_expense, total_acquisition_cost,
+      supplier_id, reason, damage_or_expiry_details, movement_date,
+      reference_type, reference_id, performed_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       data.product_id,
-      data.supplier_id || null,
       data.movement_type,
-      data.quantity_change,
+      data.quantity,
       data.quantity_before,
       data.quantity_after,
       data.unit_cost !== undefined ? data.unit_cost : null,
+      data.transport_expense ?? 0,
+      data.loading_expense ?? 0,
+      data.other_expense ?? 0,
+      data.total_acquisition_cost ?? 0,
+      data.supplier_id || null,
+      data.reason || null,
+      data.damage_or_expiry_details || null,
+      movementDate,
       data.reference_type || null,
       data.reference_id || null,
-      data.reason || null,
       data.performed_by,
     ],
     connection
@@ -46,11 +54,11 @@ export async function findMovements(
     params.push(movementType);
   }
   if (startDate) {
-    where.push('DATE(im.created_at) >= ?');
+    where.push('im.movement_date >= ?');
     params.push(startDate);
   }
   if (endDate) {
-    where.push('DATE(im.created_at) <= ?');
+    where.push('im.movement_date <= ?');
     params.push(endDate);
   }
 
@@ -73,6 +81,5 @@ export async function findMovements(
     [...params, limit, offset],
     connection
   );
-
   return { rows, total: Number(countRows[0]?.total || 0) };
 }

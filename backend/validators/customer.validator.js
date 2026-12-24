@@ -1,34 +1,18 @@
-import {
-  isNonEmptyString,
-  isNonNegativeNumber,
-  isValidEmail,
-  pushError,
-} from './common.validator.js';
+import { body } from 'express-validator';
 
-export function validateCreateCustomer(body) {
-  const errors = [];
-  if (!isNonEmptyString(body.full_name)) {
-    pushError(errors, 'full_name', 'Customer full_name is required');
-  }
-  if (!isValidEmail(body.email)) {
-    pushError(errors, 'email', 'Invalid email address');
-  }
-  if (body.credit_limit !== undefined && !isNonNegativeNumber(body.credit_limit)) {
-    pushError(errors, 'credit_limit', 'credit_limit must be a non-negative number');
-  }
-  return errors;
-}
+export const createCustomerValidator = [
+  body('full_name').isString().trim().notEmpty().withMessage('Customer full_name is required'),
+  body('phone').optional({ nullable: true }).isString().trim(),
+  body('email').optional({ nullable: true, checkFalsy: true }).isEmail().withMessage('Invalid email address'),
+  body('address').optional({ nullable: true }).isString().trim(),
+  body('notes').optional({ nullable: true }).isString(),
+];
 
-export function validateUpdateCustomer(body) {
-  const errors = [];
-  if (body.full_name !== undefined && !isNonEmptyString(body.full_name)) {
-    pushError(errors, 'full_name', 'Customer full_name cannot be empty');
-  }
-  if (body.email !== undefined && !isValidEmail(body.email)) {
-    pushError(errors, 'email', 'Invalid email address');
-  }
-  if (body.credit_limit !== undefined && !isNonNegativeNumber(body.credit_limit)) {
-    pushError(errors, 'credit_limit', 'credit_limit must be a non-negative number');
-  }
-  return errors;
-}
+export const updateCustomerValidator = [
+  body('full_name').optional().isString().trim().notEmpty().withMessage('full_name cannot be empty'),
+  body('phone').optional({ nullable: true }).isString().trim(),
+  body('email').optional({ nullable: true, checkFalsy: true }).isEmail().withMessage('Invalid email address'),
+  body('address').optional({ nullable: true }).isString().trim(),
+  body('notes').optional({ nullable: true }).isString(),
+  body('is_active').optional().isBoolean(),
+];

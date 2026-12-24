@@ -1,17 +1,17 @@
 import { query } from '../config/db.js';
 
 export async function create(data, connection = null) {
-  const detailsJson = data.details ? JSON.stringify(data.details) : null;
+  const metadataJson = data.metadata ? JSON.stringify(data.metadata) : null;
   const result = await query(
     `INSERT INTO audit_logs (
-      user_id, action, entity_type, entity_id, details, ip_address, user_agent
+      user_id, action, entity_type, entity_id, metadata, ip_address, user_agent
     ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       data.user_id || null,
       data.action,
       data.entity_type,
       data.entity_id || null,
-      detailsJson,
+      metadataJson,
       data.ip_address || null,
       data.user_agent || null,
     ],
@@ -54,11 +54,7 @@ export async function findAll(
   }
 
   const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const countRows = await query(
-    `SELECT COUNT(*) AS total FROM audit_logs al ${whereClause}`,
-    params,
-    connection
-  );
+  const countRows = await query(`SELECT COUNT(*) AS total FROM audit_logs al ${whereClause}`, params, connection);
   const rows = await query(
     `SELECT al.*, u.full_name AS user_name, u.username AS user_username, u.role AS user_role
      FROM audit_logs al
@@ -69,6 +65,5 @@ export async function findAll(
     [...params, limit, offset],
     connection
   );
-
   return { rows, total: Number(countRows[0]?.total || 0) };
 }

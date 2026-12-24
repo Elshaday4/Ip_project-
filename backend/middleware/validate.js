@@ -1,17 +1,20 @@
+import { validationResult } from 'express-validator';
 import { badRequest } from '../utils/AppError.js';
 
 /**
- * Middleware wrapper around a validator function returning an array of error objects.
- * Each validator receives `req.body` (or `req[source]`) and returns `[{ field, message }]`.
+ * express-validator result handler middleware.
+ * Returns structured 400 validation errors when any rule fails.
  */
-export function validate(validatorFn, source = 'body') {
-  return (req, _res, next) => {
-    const errors = validatorFn(req[source] || {}, req);
-    if (Array.isArray(errors) && errors.length > 0) {
-      return next(badRequest('Validation failed', errors, 'VALIDATION_ERROR'));
-    }
-    return next();
-  };
+export function handleValidationErrors(req, _res, next) {
+  const result = validationResult(req);
+  if (!result.isEmpty()) {
+    const details = result.array({ onlyFirstError: true }).map((err) => ({
+      field: err.path || err.param || 'unknown',
+      message: err.msg,
+    }));
+    return next(badRequest('Validation failed', details, 'VALIDATION_ERROR'));
+  }
+  return next();
 }
 
-export default validate;
+export default handleValidationErrors;

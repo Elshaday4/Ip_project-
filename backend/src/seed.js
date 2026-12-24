@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mysql from 'mysql2/promise';
-import config from '../config/env.js';
+import config from '../config/environment.js';
 import { hashPassword } from '../utils/password.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -32,13 +32,13 @@ async function seed() {
     if (existing.length === 0) {
       const passwordHash = await hashPassword(ownerPassword);
       await connection.query(
-        `INSERT INTO users (full_name, username, email, password_hash, role, is_active)
-         VALUES (?, ?, ?, ?, 'owner', 1)`,
+        `INSERT INTO users (full_name, username, email, password_hash, role, is_active, token_version)
+         VALUES (?, ?, ?, ?, 'OWNER', 1, 0)`,
         [ownerName, ownerUsername, ownerEmail, passwordHash]
       );
-      console.log(`Seeded owner user: ${ownerUsername}`);
+      console.log(`Seeded OWNER user: ${ownerUsername}`);
     } else {
-      console.log(`Owner user '${ownerUsername}' already exists. Skipping.`);
+      console.log(`OWNER user '${ownerUsername}' already exists. Skipping.`);
     }
 
     const sql = await fs.readFile(seedSqlPath, 'utf8');

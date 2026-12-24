@@ -1,4 +1,4 @@
-import config from '../config/env.js';
+import config from '../config/environment.js';
 import { closePool, testConnection } from '../config/db.js';
 import app from './app.js';
 
@@ -16,6 +16,7 @@ async function startServer() {
 
   const server = app.listen(PORT, () => {
     console.log(`SuqFlow server running on http://localhost:${PORT}`);
+    console.log(`API base URL: http://localhost:${PORT}/api/v1`);
   });
 
   const shutdown = async (signal) => {

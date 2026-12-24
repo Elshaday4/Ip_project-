@@ -15,12 +15,16 @@ export async function getExpenseById(id) {
 }
 
 export async function createExpense(payload, actor, meta = {}) {
+  const expenseDate = payload.expense_date
+    ? String(payload.expense_date).slice(0, 10)
+    : new Date().toISOString().slice(0, 10);
+
   const expense = await expenseModel.create({
     category: payload.category,
     title: payload.title.trim(),
     amount: roundMoney(payload.amount),
-    payment_method: payload.payment_method || 'cash',
-    expense_date: payload.expense_date || new Date().toISOString().slice(0, 10),
+    payment_method: payload.payment_method || 'CASH',
+    expense_date: expenseDate,
     reference_code: payload.reference_code ? String(payload.reference_code).trim() : null,
     notes: payload.notes || null,
     recorded_by: actor.id,
@@ -31,7 +35,7 @@ export async function createExpense(payload, actor, meta = {}) {
     action: AUDIT_ACTIONS.EXPENSE_CREATE,
     entityType: 'expense',
     entityId: expense.id,
-    details: { category: expense.category, title: expense.title, amount: expense.amount },
+    metadata: { category: expense.category, title: expense.title, amount: expense.amount },
     ...meta,
   });
 
@@ -47,7 +51,7 @@ export async function updateExpense(id, payload, actor, meta = {}) {
   if (payload.title !== undefined) updates.title = payload.title.trim();
   if (payload.amount !== undefined) updates.amount = roundMoney(payload.amount);
   if (payload.payment_method !== undefined) updates.payment_method = payload.payment_method;
-  if (payload.expense_date !== undefined) updates.expense_date = payload.expense_date;
+  if (payload.expense_date !== undefined) updates.expense_date = String(payload.expense_date).slice(0, 10);
   if (payload.reference_code !== undefined) {
     updates.reference_code = payload.reference_code ? String(payload.reference_code).trim() : null;
   }
@@ -60,27 +64,9 @@ export async function updateExpense(id, payload, actor, meta = {}) {
     action: AUDIT_ACTIONS.EXPENSE_UPDATE,
     entityType: 'expense',
     entityId: id,
-    details: { fields: Object.keys(updates) },
+    metadata: { fields: Object.keys(updates) },
     ...meta,
   });
 
   return updated;
-}
-
-export async function deleteExpense(id, actor, meta = {}) {
-  const existing = await expenseModel.findById(id);
-  if (!existing) throw notFound('Expense not found');
-
-  await expenseModel.remove(id);
-
-  await recordAudit({
-    userId: actor.id,
-    action: AUDIT_ACTIONS.EXPENSE_DELETE,
-    entityType: 'expense',
-    entityId: id,
-    details: { title: existing.title, amount: existing.amount },
-    ...meta,
-  });
-
-  return { deleted: true };
 }

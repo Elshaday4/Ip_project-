@@ -2,109 +2,146 @@ import * as reportModel from '../models/report.model.js';
 import * as productModel from '../models/product.model.js';
 import { roundMoney } from '../utils/money.js';
 
-export async function getSalesReport({ startDate, endDate, limit = 10 } = {}) {
-  const [summary, paymentBreakdown, topProducts, dailyTrend] = await Promise.all([
-    reportModel.getSalesSummary({ startDate, endDate }),
-    reportModel.getPaymentBreakdown({ startDate, endDate }),
-    reportModel.getTopProducts({ startDate, endDate, limit }),
-    reportModel.getDailySalesTrend({ startDate, endDate }),
-  ]);
+function isoDate(d) {
+  return d.toISOString().slice(0, 10);
+}
+
+function getDateRanges(referenceDate = new Date()) {
+  const today = isoDate(referenceDate);
+
+  const weekStart = new Date(referenceDate);
+  weekStart.setUTCDate(weekStart.getUTCDate() - 6);
+
+  const monthStart = new Date(Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), 1));
 
   return {
-    period: { startDate: startDate || null, endDate: endDate || null },
-    summary: {
-      total_transactions: Number(summary.total_transactions || 0),
-      gross_sales: roundMoney(summary.gross_sales),
-      total_discounts: roundMoney(summary.total_discounts),
-      total_tax: roundMoney(summary.total_tax),
-      net_sales: roundMoney(summary.net_sales),
-      total_collected: roundMoney(summary.total_collected),
-      total_credit_sales: roundMoney(summary.total_credit_sales),
-      cancelled_transactions: Number(summary.cancelled_transactions || 0),
-      cancelled_amount: roundMoney(summary.cancelled_amount),
-    },
-    payment_breakdown: paymentBreakdown,
-    top_products: topProducts,
-    daily_trend: dailyTrend,
+    daily: { startDate: today, endDate: today },
+    weekly: { startDate: isoDate(weekStart), endDate: today },
+    monthly: { startDate: isoDate(monthStart), endDate: today },
   };
 }
 
-export async function getProfitAndLoss({ startDate, endDate } = {}) {
-  const [salesSummary, cogs, expensesSummary, debtCollections] = await Promise.all([
-    reportModel.getSalesSummary({ startDate, endDate }),
+function extractByMethod(rows = [], method) {
+  const found = rows.find((r) => r.method === method);
+  return roundMoney(found?.total_amount || 0);
+}
+
+export async function getFinancialSummary({ startDate, endDate } = {}) {
+  const [sales, allocations, repayments, cogs, expenses, debtSummary, inventory] = await Promise.all([
+    reportModel.getSalesTotals({ startDate, endDate }),
+    reportModel.getAllocationsCollected({ startDate, endDate }),
+    reportModel.getDebtRepaymentsCollected({ startDate, endDate }),
     reportModel.getCostOfGoodsSold({ startDate, endDate }),
     reportModel.getExpensesSummary({ startDate, endDate }),
-    reportModel.getDebtCollections({ startDate, endDate }),
+    reportModel.getDebtSummary(),
+    reportModel.getInventoryValuation(),
   ]);
 
-  const netSales = roundMoney(salesSummary.net_sales);
+  const cashFromSales = extractByMethod(allocations, 'CASH');
+  const bankFromSales = extractByMethod(allocations, 'BANK');
+  const creditFromSales = extractByMethod(allocations, 'BORROW');
+
+  const cashFromRepayments = extractByMethod(repayments, 'CASH');
+  const bankFromRepayments = extractByMethod(repayments, 'BANK');
+
+  const cashCollected = roundMoney(cashFromSales + cashFromRepayments);
+  const bankCollected = roundMoney(bankFromSales + bankFromRepayments);
+
+  const totalSales = roundMoney(sales.total_sales);
   const costOfGoodsSold = roundMoney(cogs);
-  const grossProfit = roundMoney(netSales - costOfGoodsSold);
-  const totalExpenses = roundMoney(expensesSummary.total_expenses);
+  const grossProfit = roundMoney(totalSales - costOfGoodsSold);
+  const totalExpenses = roundMoney(expenses.total_expenses);
   const netProfit = roundMoney(grossProfit - totalExpenses);
-  const grossMarginPercent = netSales > 0 ? roundMoney((grossProfit / netSales) * 100) : 0;
-  const netMarginPercent = netSales > 0 ? roundMoney((netProfit / netSales) * 100) : 0;
 
   return {
     period: { startDate: startDate || null, endDate: endDate || null },
-    revenue: {
-      gross_sales: roundMoney(salesSummary.gross_sales),
-      discounts: roundMoney(salesSummary.total_discounts),
-      tax_collected: roundMoney(salesSummary.total_tax),
-      net_sales: netSales,
+    sales: {
+      total_transactions: sales.total_transactions,
+      total_sales: totalSales,
+      credit_sales: creditFromSales,
+      cancelled_transactions: sales.cancelled_transactions,
+      cancelled_amount: roundMoney(sales.cancelled_amount),
     },
-    cost_of_goods_sold: costOfGoodsSold,
-    gross_profit: grossProfit,
-    gross_margin_percent: grossMarginPercent,
+    collections: {
+      cash_from_sales: cashFromSales,
+      cash_from_debt_repayments: cashFromRepayments,
+      cash_collected: cashCollected,
+      bank_from_sales: bankFromSales,
+      bank_from_debt_repayments: bankFromRepayments,
+      bank_collected: bankCollected,
+      total_collected: roundMoney(cashCollected + bankCollected),
+    },
+    outstanding_debt: roundMoney(debtSummary?.total_outstanding || 0),
     expenses: {
       total_expenses: totalExpenses,
-      count: expensesSummary.expense_count,
-      by_category: expensesSummary.by_category,
+      count: expenses.expense_count,
+      by_category: expenses.by_category,
     },
-    net_profit: netProfit,
-    net_margin_percent: netMarginPercent,
-    cash_flow: {
-      sales_collected: roundMoney(salesSummary.total_collected),
-      debt_collections: roundMoney(debtCollections?.total_collected || 0),
-      expenses_paid: totalExpenses,
-      net_cash_flow: roundMoney(
-        Number(salesSummary.total_collected || 0) +
-          Number(debtCollections?.total_collected || 0) -
-          totalExpenses
-      ),
+    profitability: {
+      cost_of_goods_sold: costOfGoodsSold,
+      gross_profit: grossProfit,
+      net_profit: netProfit,
+    },
+    inventory_valuation: {
+      total_products: Number(inventory?.total_products || 0),
+      total_units: Number(inventory?.total_units || 0),
+      cost_value: roundMoney(inventory?.cost_value || 0),
+      retail_value: roundMoney(inventory?.retail_value || 0),
+      low_stock_count: Number(inventory?.low_stock_count || 0),
+      out_of_stock_count: Number(inventory?.out_of_stock_count || 0),
     },
   };
 }
 
-export async function getExpenseReport({ startDate, endDate } = {}) {
-  const summary = await reportModel.getExpensesSummary({ startDate, endDate });
+export async function getDashboardOverview() {
+  const ranges = getDateRanges();
+  const [daily, weekly, monthly, overall, bestSelling, lowStock] = await Promise.all([
+    reportModel.getSalesTotals(ranges.daily),
+    reportModel.getSalesTotals(ranges.weekly),
+    reportModel.getSalesTotals(ranges.monthly),
+    getFinancialSummary(),
+    reportModel.getBestSellingProducts({ limit: 10 }),
+    productModel.findLowStock(),
+  ]);
+
   return {
-    period: { startDate: startDate || null, endDate: endDate || null },
-    ...summary,
+    daily_sales: roundMoney(daily.total_sales),
+    weekly_sales: roundMoney(weekly.total_sales),
+    monthly_sales: roundMoney(monthly.total_sales),
+    ...overall,
+    best_selling_products: bestSelling,
+    low_stock_products: lowStock,
   };
 }
 
-export async function getDebtReport() {
-  const summary = await reportModel.getDebtSummary();
+export async function getSalesReport({ startDate, endDate, limit = 10 } = {}) {
+  const ranges = getDateRanges();
+  const [summary, daily, weekly, monthly, bestSelling] = await Promise.all([
+    getFinancialSummary({ startDate, endDate }),
+    reportModel.getSalesTotals(ranges.daily),
+    reportModel.getSalesTotals(ranges.weekly),
+    reportModel.getSalesTotals(ranges.monthly),
+    reportModel.getBestSellingProducts({ startDate, endDate, limit }),
+  ]);
+
   return {
-    total_debts: Number(summary?.total_debts || 0),
-    total_borrowed: roundMoney(summary?.total_borrowed),
-    total_repaid: roundMoney(summary?.total_repaid),
-    total_outstanding: roundMoney(summary?.total_outstanding),
-    overdue_count: Number(summary?.overdue_count || 0),
-    overdue_amount: roundMoney(summary?.overdue_amount),
+    period: summary.period,
+    daily_sales: roundMoney(daily.total_sales),
+    weekly_sales: roundMoney(weekly.total_sales),
+    monthly_sales: roundMoney(monthly.total_sales),
+    ...summary.sales,
+    collections: summary.collections,
+    best_selling_products: bestSelling,
   };
 }
 
 export async function getInventoryReport() {
-  const [valuation, lowStockProducts] = await Promise.all([
+  const [valuation, lowStock] = await Promise.all([
     reportModel.getInventoryValuation(),
     productModel.findLowStock(),
   ]);
-
-  const costValue = roundMoney(valuation?.cost_value);
-  const retailValue = roundMoney(valuation?.retail_value);
-
+  const costValue = roundMoney(valuation?.cost_value || 0);
+  const retailValue = roundMoney(valuation?.retail_value || 0);
   return {
     valuation: {
       total_products: Number(valuation?.total_products || 0),
@@ -115,33 +152,6 @@ export async function getInventoryReport() {
       low_stock_count: Number(valuation?.low_stock_count || 0),
       out_of_stock_count: Number(valuation?.out_of_stock_count || 0),
     },
-    low_stock_products: lowStockProducts,
-  };
-}
-
-export async function getDashboardOverview({ startDate, endDate } = {}) {
-  const [pnl, debt, inventory] = await Promise.all([
-    getProfitAndLoss({ startDate, endDate }),
-    getDebtReport(),
-    reportModel.getInventoryValuation(),
-  ]);
-
-  return {
-    period: { startDate: startDate || null, endDate: endDate || null },
-    financials: {
-      net_sales: pnl.revenue.net_sales,
-      gross_profit: pnl.gross_profit,
-      total_expenses: pnl.expenses.total_expenses,
-      net_profit: pnl.net_profit,
-      net_cash_flow: pnl.cash_flow.net_cash_flow,
-    },
-    debts: debt,
-    inventory: {
-      total_products: Number(inventory?.total_products || 0),
-      low_stock_count: Number(inventory?.low_stock_count || 0),
-      out_of_stock_count: Number(inventory?.out_of_stock_count || 0),
-      cost_value: roundMoney(inventory?.cost_value),
-      retail_value: roundMoney(inventory?.retail_value),
-    },
+    low_stock_products: lowStock,
   };
 }

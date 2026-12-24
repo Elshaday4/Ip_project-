@@ -22,12 +22,12 @@ export async function lowStock(_req, res) {
   return sendSuccess(res, products);
 }
 
-export async function restock(req, res) {
-  const result = await inventoryService.restockProduct(req.body, req.user, getRequestMeta(req));
-  return sendCreated(res, result, 'Product restocked successfully');
+export async function productIn(req, res) {
+  const result = await inventoryService.recordProductIn(req.body, req.user, getRequestMeta(req));
+  return sendCreated(res, result, 'Product IN recorded successfully');
 }
 
-export async function adjust(req, res) {
-  const result = await inventoryService.adjustInventory(req.body, req.user, getRequestMeta(req));
-  return sendCreated(res, result, 'Inventory adjusted successfully');
+export async function productOut(req, res) {
+  const result = await inventoryService.recordProductOut(req.body, req.user, getRequestMeta(req));
+  return sendCreated(res, result, 'Product OUT recorded successfully');
 }

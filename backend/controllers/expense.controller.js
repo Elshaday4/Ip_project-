@@ -30,8 +30,3 @@ export async function update(req, res) {
   const expense = await expenseService.updateExpense(Number(req.params.id), req.body, req.user, getRequestMeta(req));
   return sendSuccess(res, expense, 'Expense updated successfully');
 }
-
-export async function remove(req, res) {
-  const result = await expenseService.deleteExpense(Number(req.params.id), req.user, getRequestMeta(req));
-  return sendSuccess(res, result, 'Expense deleted successfully');
-}

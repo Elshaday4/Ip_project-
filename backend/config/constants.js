@@ -1,100 +1,74 @@
 export const ROLES = Object.freeze({
-  OWNER: 'owner',
-  CASHIER: 'cashier',
-  SUPPLIER_MANAGER: 'supplier_manager',
+  OWNER: 'OWNER',
+  CASHIER: 'CASHIER',
+  SUPPLIER_MANAGER: 'SUPPLIER_MANAGER',
 });
 
 export const ALL_ROLES = Object.freeze(Object.values(ROLES));
 
-export const PAYMENT_METHODS = Object.freeze([
-  'cash',
-  'telebirr',
-  'cbe_birr',
-  'bank_transfer',
-  'card',
-  'borrow',
-]);
+export const PAYMENT_MODES = Object.freeze(['CASH', 'BANK', 'BORROW', 'MULTIPLE']);
+export const ALLOCATION_METHODS = Object.freeze(['CASH', 'BANK', 'BORROW']);
+export const REPAYMENT_METHODS = Object.freeze(['CASH', 'BANK']);
 
-export const NON_BORROW_PAYMENT_METHODS = Object.freeze([
-  'cash',
-  'telebirr',
-  'cbe_birr',
-  'bank_transfer',
-  'card',
-]);
+export const SALE_STATUSES = Object.freeze(['COMPLETED', 'CANCELLED']);
+export const PAYMENT_STATUSES = Object.freeze(['COMPLETED', 'REVERSED']);
+export const DEBT_STATUSES = Object.freeze(['OPEN', 'PARTIAL', 'PAID', 'CANCELLED']);
 
 export const MOVEMENT_TYPES = Object.freeze([
-  'restock',
-  'sale',
-  'sale_cancellation',
-  'adjustment_in',
-  'adjustment_out',
-  'return',
-  'damage',
+  'PRODUCT_IN',
+  'PRODUCT_OUT',
+  'SALE',
+  'SALE_CANCELLATION',
 ]);
-
-export const INBOUND_MOVEMENT_TYPES = Object.freeze([
-  'restock',
-  'sale_cancellation',
-  'adjustment_in',
-  'return',
-]);
-
-export const SALE_STATUSES = Object.freeze(['completed', 'cancelled']);
-
-export const PAYMENT_STATUSES = Object.freeze(['paid', 'partial', 'unpaid', 'cancelled']);
-
-export const DEBT_STATUSES = Object.freeze(['open', 'partial', 'paid', 'cancelled']);
 
 export const EXPENSE_CATEGORIES = Object.freeze([
-  'rent',
-  'utilities',
-  'salaries',
-  'transport',
-  'maintenance',
-  'supplies',
-  'marketing',
-  'tax',
-  'other',
+  'TRANSPORT',
+  'LOADING',
+  'RENT',
+  'UTILITIES',
+  'OTHER',
 ]);
 
 export const NOTIFICATION_TYPES = Object.freeze([
-  'low_stock',
-  'out_of_stock',
-  'debt_due',
-  'debt_created',
-  'debt_payment',
-  'sale_cancelled',
-  'system',
+  'LOW_STOCK',
+  'SALE_COMPLETED',
+  'SALE_CANCELLED',
+  'PRODUCT_REQUEST',
+  'PRODUCT_IN',
+  'PRODUCT_OUT',
+  'DEBT_REPAYMENT',
+  'SYSTEM',
+]);
+
+export const PRODUCT_REQUEST_STATUSES = Object.freeze([
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+  'FULFILLED',
 ]);
 
 export const AUDIT_ACTIONS = Object.freeze({
-  USER_REGISTER: 'user.register',
-  USER_LOGIN: 'user.login',
-  USER_PASSWORD_CHANGE: 'user.password_change',
-  USER_CREATE: 'user.create',
-  USER_UPDATE: 'user.update',
-  USER_DEACTIVATE: 'user.deactivate',
-  CATEGORY_CREATE: 'category.create',
-  CATEGORY_UPDATE: 'category.update',
-  CATEGORY_DELETE: 'category.delete',
-  SUPPLIER_CREATE: 'supplier.create',
-  SUPPLIER_UPDATE: 'supplier.update',
-  SUPPLIER_DELETE: 'supplier.delete',
-  PRODUCT_CREATE: 'product.create',
-  PRODUCT_UPDATE: 'product.update',
-  PRODUCT_DELETE: 'product.delete',
-  CUSTOMER_CREATE: 'customer.create',
-  CUSTOMER_UPDATE: 'customer.update',
-  CUSTOMER_DELETE: 'customer.delete',
-  INVENTORY_RESTOCK: 'inventory.restock',
-  INVENTORY_ADJUST: 'inventory.adjust',
-  SALE_CREATE: 'sale.create',
-  SALE_CANCEL: 'sale.cancel',
-  DEBT_CREATE: 'debt.create',
-  DEBT_PAYMENT: 'debt.payment',
-  DEBT_CANCEL: 'debt.cancel',
-  EXPENSE_CREATE: 'expense.create',
-  EXPENSE_UPDATE: 'expense.update',
-  EXPENSE_DELETE: 'expense.delete',
+  USER_LOGIN: 'USER_LOGIN',
+  USER_LOGOUT: 'USER_LOGOUT',
+  USER_PASSWORD_CHANGE: 'USER_PASSWORD_CHANGE',
+  USER_CREATE: 'USER_CREATE',
+  USER_UPDATE: 'USER_UPDATE',
+  USER_DEACTIVATE: 'USER_DEACTIVATE',
+  PRODUCT_CREATE: 'PRODUCT_CREATE',
+  PRODUCT_UPDATE: 'PRODUCT_UPDATE',
+  PRODUCT_DEACTIVATE: 'PRODUCT_DEACTIVATE',
+  CUSTOMER_CREATE: 'CUSTOMER_CREATE',
+  CUSTOMER_UPDATE: 'CUSTOMER_UPDATE',
+  SUPPLIER_CREATE: 'SUPPLIER_CREATE',
+  SUPPLIER_UPDATE: 'SUPPLIER_UPDATE',
+  INVENTORY_PRODUCT_IN: 'INVENTORY_PRODUCT_IN',
+  INVENTORY_PRODUCT_OUT: 'INVENTORY_PRODUCT_OUT',
+  SALE_CREATE: 'SALE_CREATE',
+  SALE_CANCEL: 'SALE_CANCEL',
+  DEBT_CREATE: 'DEBT_CREATE',
+  DEBT_REPAYMENT: 'DEBT_REPAYMENT',
+  EXPENSE_CREATE: 'EXPENSE_CREATE',
+  EXPENSE_UPDATE: 'EXPENSE_UPDATE',
+  PRODUCT_REQUEST_CREATE: 'PRODUCT_REQUEST_CREATE',
+  PRODUCT_REQUEST_UPDATE: 'PRODUCT_REQUEST_UPDATE',
 });

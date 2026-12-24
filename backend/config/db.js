@@ -1,9 +1,6 @@
 import mysql from 'mysql2/promise';
-import config from './env.js';
+import config from './environment.js';
 
-/**
- * MySQL connection pool configured from environment variables.
- */
 let pool = mysql.createPool({
   host: config.db.host,
   port: config.db.port,
@@ -17,32 +14,20 @@ let pool = mysql.createPool({
   timezone: 'Z',
 });
 
-/**
- * Returns the active database pool.
- */
 export function getPool() {
   return pool;
 }
 
-/**
- * Replaces the active pool (primarily used in automated tests).
- */
 export function setPool(customPool) {
   pool = customPool;
 }
 
-/**
- * Executes a parameterized query against the pool or an existing connection.
- */
 export async function query(sql, params = [], connection = null) {
   const executor = connection || pool;
   const [rows] = await executor.query(sql, params);
   return rows;
 }
 
-/**
- * Runs a callback inside a MySQL transaction.
- */
 export async function withTransaction(callback) {
   const connection = await pool.getConnection();
   try {
@@ -58,9 +43,6 @@ export async function withTransaction(callback) {
   }
 }
 
-/**
- * Verifies database connectivity by acquiring and releasing a connection.
- */
 export async function testConnection() {
   const connection = await pool.getConnection();
   try {

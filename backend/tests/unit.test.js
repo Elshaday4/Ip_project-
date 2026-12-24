@@ -1,93 +1,51 @@
-process.env.NODE_ENV = 'test';
-
-import { describe, it } from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, expect, test } from '@jest/globals';
 import { roundMoney, roundQty, sumAmounts } from '../utils/money.js';
 import { parsePagination, parseSort } from '../utils/pagination.js';
-import { generateReceiptNumber } from '../utils/receipt.js';
+import { generateBorrowId, generateReceiptNumber } from '../utils/receipt.js';
 import { hashPassword, comparePassword } from '../utils/password.js';
 import { signToken, verifyToken } from '../utils/token.js';
-import { validateCreateSale } from '../validators/sale.validator.js';
-import { validateCreateProduct } from '../validators/product.validator.js';
-import { validateCreateDebt, validateDebtPayment } from '../validators/debt.validator.js';
 
 describe('Unit utilities', () => {
-  it('rounds money and quantities accurately', () => {
-    assert.equal(roundMoney(0.1 + 0.2), 0.3);
-    assert.equal(roundMoney(19.999), 20);
-    assert.equal(roundQty(1.23456), 1.235);
-    assert.equal(sumAmounts([10.1, 20.2, 0.3]), 30.6);
+  test('rounds money and quantities accurately', () => {
+    expect(roundMoney(0.1 + 0.2)).toBe(0.3);
+    expect(roundMoney(19.999)).toBe(20);
+    expect(roundQty(1.23456)).toBe(1.235);
+    expect(sumAmounts([10.1, 20.2, 0.3])).toBe(30.6);
   });
 
-  it('parses pagination and sort safely', () => {
-    assert.deepEqual(parsePagination({ page: '2', limit: '50' }), { page: 2, limit: 50, offset: 50 });
-    assert.deepEqual(parsePagination({ page: '-5', limit: '999' }), { page: 1, limit: 100, offset: 0 });
-    assert.deepEqual(parseSort({ sortBy: 'evil_col', sortOrder: 'asc' }, ['name', 'sku'], 'name'), {
+  test('parses pagination and sort safely', () => {
+    expect(parsePagination({ page: '2', limit: '50' })).toEqual({ page: 2, limit: 50, offset: 50 });
+    expect(parsePagination({ page: '-5', limit: '999' })).toEqual({ page: 1, limit: 100, offset: 0 });
+    expect(parseSort({ sortBy: 'evil_col', sortOrder: 'asc' }, ['name', 'sku'], 'name')).toEqual({
       field: 'name',
       order: 'ASC',
     });
   });
 
-  it('generates formatted unique receipt numbers', () => {
+  test('generates unique receipt numbers and borrow IDs', () => {
     const r1 = generateReceiptNumber(new Date('2026-12-24T00:00:00Z'));
     const r2 = generateReceiptNumber(new Date('2026-12-24T00:00:00Z'));
-    assert.match(r1, /^SQF-20261224-[0-9A-F]{6}$/);
-    assert.notEqual(r1, r2);
+    expect(r1).toMatch(/^SQF-20261224-[0-9A-F]{6}$/);
+    expect(r1).not.toBe(r2);
+
+    const b1 = generateBorrowId(new Date('2026-12-24T00:00:00Z'));
+    const b2 = generateBorrowId(new Date('2026-12-24T00:00:00Z'));
+    expect(b1).toMatch(/^BRW-20261224-[0-9A-F]{6}$/);
+    expect(b1).not.toBe(b2);
   });
 
-  it('hashes and verifies passwords with bcrypt', async () => {
+  test('hashes and verifies passwords with bcrypt', async () => {
     const hash = await hashPassword('SecretPass123!');
-    assert.notEqual(hash, 'SecretPass123!');
-    assert.equal(await comparePassword('SecretPass123!', hash), true);
-    assert.equal(await comparePassword('WrongPass', hash), false);
+    expect(hash).not.toBe('SecretPass123!');
+    expect(await comparePassword('SecretPass123!', hash)).toBe(true);
+    expect(await comparePassword('WrongPass', hash)).toBe(false);
   });
 
-  it('signs and verifies JWT tokens', () => {
-    const token = signToken({ sub: 7, role: 'owner', username: 'owner1' });
+  test('signs and verifies JWT tokens', () => {
+    const token = signToken({ sub: 7, role: 'OWNER', username: 'owner1', tv: 0 });
     const decoded = verifyToken(token);
-    assert.equal(decoded.sub, 7);
-    assert.equal(decoded.role, 'owner');
-    assert.equal(decoded.username, 'owner1');
-  });
-});
-
-describe('Validators', () => {
-  it('validates product creation', () => {
-    assert.ok(validateCreateProduct({}).length >= 4);
-    assert.equal(
-      validateCreateProduct({
-        sku: 'SKU-1',
-        name: 'Sugar',
-        cost_price: 80,
-        selling_price: 100,
-      }).length,
-      0
-    );
-  });
-
-  it('validates sale creation and split payments', () => {
-    assert.ok(validateCreateSale({ items: [] }).length > 0);
-    assert.ok(
-      validateCreateSale({
-        items: [{ product_id: 1, quantity: 2 }],
-        payments: [{ payment_method: 'crypto', amount: 100 }],
-      }).length > 0
-    );
-    assert.equal(
-      validateCreateSale({
-        items: [{ product_id: 1, quantity: 2 }],
-        payments: [
-          { payment_method: 'cash', amount: 100 },
-          { payment_method: 'telebirr', amount: 100 },
-        ],
-      }).length,
-      0
-    );
-  });
-
-  it('rejects borrow as a debt repayment method', () => {
-    assert.equal(validateCreateDebt({ customer_id: 1, principal_amount: 500 }).length, 0);
-    assert.ok(validateDebtPayment({ amount: 100, payment_method: 'borrow' }).length > 0);
-    assert.equal(validateDebtPayment({ amount: 100, payment_method: 'telebirr' }).length, 0);
+    expect(decoded.sub).toBe(7);
+    expect(decoded.role).toBe('OWNER');
+    expect(decoded.tv).toBe(0);
   });
 });

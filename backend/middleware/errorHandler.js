@@ -1,4 +1,4 @@
-import config from '../config/env.js';
+import config from '../config/environment.js';
 import { AppError } from '../utils/AppError.js';
 
 export function notFoundHandler(req, res) {
@@ -17,7 +17,6 @@ export function errorHandler(err, _req, res, _next) {
   let message = err.message || 'An unexpected error occurred';
   let details = err.details || null;
 
-  // Map MySQL driver errors
   if (err.code === 'ER_DUP_ENTRY') {
     statusCode = 409;
     code = 'DUPLICATE_ENTRY';
@@ -49,16 +48,9 @@ export function errorHandler(err, _req, res, _next) {
 
   const response = {
     success: false,
-    error: {
-      code,
-      message,
-    },
+    error: { code, message },
   };
-
-  if (details) {
-    response.error.details = details;
-  }
-
+  if (details) response.error.details = details;
   if (!config.isProduction && statusCode >= 500 && err.stack) {
     response.error.stack = err.stack;
   }

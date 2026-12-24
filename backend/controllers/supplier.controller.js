@@ -27,8 +27,3 @@ export async function update(req, res) {
   const supplier = await supplierService.updateSupplier(Number(req.params.id), req.body, req.user, getRequestMeta(req));
   return sendSuccess(res, supplier, 'Supplier updated successfully');
 }
-
-export async function remove(req, res) {
-  const supplier = await supplierService.deactivateSupplier(Number(req.params.id), req.user, getRequestMeta(req));
-  return sendSuccess(res, supplier, 'Supplier deactivated successfully');
-}

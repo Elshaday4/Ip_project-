@@ -1,36 +1,18 @@
-import { NON_BORROW_PAYMENT_METHODS } from '../config/constants.js';
-import {
-  isPositiveInt,
-  isPositiveNumber,
-  isValidDateString,
-  pushError,
-} from './common.validator.js';
+import { body } from 'express-validator';
+import { REPAYMENT_METHODS } from '../config/constants.js';
 
-export function validateCreateDebt(body) {
-  const errors = [];
-  if (!isPositiveInt(body.customer_id)) {
-    pushError(errors, 'customer_id', 'customer_id must be a positive integer');
-  }
-  if (!isPositiveNumber(body.principal_amount)) {
-    pushError(errors, 'principal_amount', 'principal_amount must be greater than zero');
-  }
-  if (body.due_date !== undefined && !isValidDateString(body.due_date)) {
-    pushError(errors, 'due_date', 'due_date must be YYYY-MM-DD');
-  }
-  return errors;
-}
+export const createDebtValidator = [
+  body('customer_id').isInt({ min: 1 }).withMessage('customer_id must be a positive integer'),
+  body('principal_amount').isFloat({ gt: 0 }).withMessage('principal_amount must be greater than zero'),
+  body('due_date').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('due_date must be YYYY-MM-DD'),
+  body('notes').optional({ nullable: true }).isString().trim(),
+];
 
-export function validateDebtPayment(body) {
-  const errors = [];
-  if (!isPositiveNumber(body.amount)) {
-    pushError(errors, 'amount', 'amount must be greater than zero');
-  }
-  if (!NON_BORROW_PAYMENT_METHODS.includes(body.payment_method)) {
-    pushError(
-      errors,
-      'payment_method',
-      `payment_method must be one of: ${NON_BORROW_PAYMENT_METHODS.join(', ')}`
-    );
-  }
-  return errors;
-}
+export const debtRepaymentValidator = [
+  body('amount').isFloat({ gt: 0 }).withMessage('Repayment amount must be greater than zero'),
+  body('method')
+    .isIn(REPAYMENT_METHODS)
+    .withMessage(`method must be one of: ${REPAYMENT_METHODS.join(', ')}`),
+  body('reference_code').optional({ nullable: true }).isString().trim(),
+  body('notes').optional({ nullable: true }).isString().trim(),
+];

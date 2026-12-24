@@ -1,7 +1,7 @@
 import * as auditLogModel from '../models/auditLog.model.js';
 
 export async function recordAudit(
-  { userId, action, entityType, entityId = null, details = null, ipAddress = null, userAgent = null },
+  { userId, action, entityType, entityId = null, metadata = null, ipAddress = null, userAgent = null },
   connection = null
 ) {
   return auditLogModel.create(
@@ -10,7 +10,7 @@ export async function recordAudit(
       action,
       entity_type: entityType,
       entity_id: entityId,
-      details,
+      metadata,
       ip_address: ipAddress,
       user_agent: userAgent,
     },
