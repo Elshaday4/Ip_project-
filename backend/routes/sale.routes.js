@@ -12,6 +12,7 @@ router.use(authenticate, authorize(ROLES.OWNER, ROLES.CASHIER));
 router.param('id', validateIdParam);
 
 router.get('/', asyncHandler(saleController.list));
+router.get('/items', asyncHandler(saleController.listItems));
 router.get('/receipt/:receiptNumber', asyncHandler(saleController.getByReceipt));
 router.get('/:id', asyncHandler(saleController.getById));
 router.post('/', createSaleValidator, handleValidationErrors, asyncHandler(saleController.create));

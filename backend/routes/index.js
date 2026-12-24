@@ -12,6 +12,10 @@ import productRequestRoutes from './productRequest.routes.js';
 import notificationRoutes from './notification.routes.js';
 import auditLogRoutes from './auditLog.routes.js';
 import reportRoutes from './report.routes.js';
+import borrowIdRoutes from './borrowId.routes.js';
+import procurementRoutes from './procurement.routes.js';
+import deliveryRoutes from './delivery.routes.js';
+import dailyClosingRoutes from './dailyClosing.routes.js';
 
 const router = Router();
 
@@ -27,6 +31,10 @@ router.use('/suppliers', supplierRoutes);
 router.use('/inventory', inventoryRoutes);
 router.use('/sales', saleRoutes);
 router.use('/debts', debtRoutes);
+router.use('/borrow-ids', borrowIdRoutes);
+router.use('/procurements', procurementRoutes);
+router.use('/deliveries', deliveryRoutes);
+router.use('/daily-closings', dailyClosingRoutes);
 router.use('/expenses', expenseRoutes);
 router.use('/product-requests', productRequestRoutes);
 router.use('/notifications', notificationRoutes);

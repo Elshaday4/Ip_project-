@@ -233,6 +233,19 @@ describe('SuqFlow /api/v1 End-to-End Tests (Jest + Supertest)', () => {
       .send({ full_name: 'Tigist Alemu', phone: '+251922000002' });
     customer2Id = c2.body.data.id;
 
+    // Owner issues Borrow IDs required for credit allocations
+    const b1 = await request(app)
+      .post('/api/v1/borrow-ids')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ customer_id: customer1Id });
+    const borrowCode1 = b1.body.data.borrow_id;
+
+    const b2 = await request(app)
+      .post('/api/v1/borrow-ids')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ customer_id: customer2Id });
+    const borrowCode2 = b2.body.data.borrow_id;
+
     // 1. Insufficient stock rolls back everything
     const noStock = await request(app)
       .post('/api/v1/sales')
@@ -283,16 +296,16 @@ describe('SuqFlow /api/v1 End-to-End Tests (Jest + Supertest)', () => {
         allocations: [
           { method: 'CASH', amount: 300 },
           { method: 'BANK', amount: 200, reference_code: 'CBE-1001' },
-          { method: 'BORROW', amount: 300, customer_id: customer1Id, due_date: '2026-12-31' },
-          { method: 'BORROW', amount: 200, customer_id: customer2Id, due_date: '2026-12-31' },
+          { method: 'BORROW', amount: 300, borrow_id: borrowCode1, due_date: '2026-12-31' },
+          { method: 'BORROW', amount: 200, borrow_id: borrowCode2, due_date: '2026-12-31' },
         ],
       });
     expect(sale.status).toBe(201);
     expect(sale.body.data.total_amount).toBe(1000);
     expect(sale.body.data.payment.allocations.length).toBe(4);
     expect(sale.body.data.debts.length).toBe(2);
-    expect(sale.body.data.debts[0].borrow_id).toMatch(/^BRW-/);
-    expect(sale.body.data.debts[1].borrow_id).toMatch(/^BRW-/);
+    expect(sale.body.data.debts[0].borrow_id).toMatch(/^DBT-/);
+    expect(sale.body.data.debts[1].borrow_id).toMatch(/^DBT-/);
 
     multiSaleId = sale.body.data.id;
     multiSaleReceipt = sale.body.data.receipt_number;

@@ -59,6 +59,7 @@ async function navigate(view) {
   try {
     if (view === 'pos') await renderPOS();
     else if (view === 'history') await renderHistory();
+    else if (view === 'deliveries') await renderDeliveries();
     else if (view === 'debts') await renderDebts();
     else if (view === 'requests') await renderRequests();
     else if (view === 'closing') await renderClosing();
@@ -117,15 +118,13 @@ function updateCartUI() {
     .map((item) => {
       const subtotal = item.unit_price * item.quantity;
       return `
-      <div class="cart-item">
+      <div class="cart-item" data-cart-row="${item.product_id}">
         <div class="cart-item-info">
           <div class="cart-item-name">${escapeHtml(item.name)}</div>
-          <div class="cart-item-calc">${formatETB(item.unit_price)} &times; ${item.quantity} = ${formatETB(subtotal)}</div>
+          <div class="cart-item-calc" data-calc-for="${item.product_id}">${formatETB(item.unit_price)} &times; ${item.quantity} = ${formatETB(subtotal)}</div>
         </div>
         <div class="qty-controls">
-          <button type="button" class="qty-btn" data-dec="${item.product_id}">&minus;</button>
-          <span class="mono" style="min-width:22px;text-align:center">${item.quantity}</span>
-          <button type="button" class="qty-btn" data-inc="${item.product_id}">+</button>
+          <input type="number" class="qty-input" data-qty-for="${item.product_id}" min="0.01" max="${item.max_stock}" step="any" value="${item.quantity}" aria-label="Quantity for ${escapeHtml(item.name)}" />
           <button type="button" class="qty-remove" data-rem="${item.product_id}" aria-label="Remove">&times;</button>
         </div>
       </div>`;
@@ -135,27 +134,36 @@ function updateCartUI() {
   totalEl.textContent = formatETB(cartTotal());
   sellBtn.disabled = false;
 
-  listEl.querySelectorAll('[data-dec]').forEach((b) => {
-    b.addEventListener('click', () => {
-      const item = cart.find((c) => c.product_id === Number(b.dataset.dec));
+  // Direct manual quantity input (Feature #2)
+  listEl.querySelectorAll('[data-qty-for]').forEach((input) => {
+    input.addEventListener('input', () => {
+      const pid = Number(input.dataset.qtyFor);
+      const item = cart.find((c) => c.product_id === pid);
       if (!item) return;
-      item.quantity -= 1;
-      if (item.quantity <= 0) cart = cart.filter((c) => c.product_id !== item.product_id);
-      updateCartUI();
-    });
-  });
-  listEl.querySelectorAll('[data-inc]').forEach((b) => {
-    b.addEventListener('click', () => {
-      const item = cart.find((c) => c.product_id === Number(b.dataset.inc));
-      if (!item) return;
-      if (item.quantity + 1 > item.max_stock) {
-        showToast(`Only ${item.max_stock} available`, 'warning');
+      const val = Number(input.value);
+      if (!Number.isFinite(val) || val <= 0) {
+        input.style.borderColor = '#dc2626';
+        sellBtn.disabled = true;
         return;
       }
-      item.quantity += 1;
-      updateCartUI();
+      if (val > item.max_stock) {
+        input.style.borderColor = '#dc2626';
+        showToast(`Only ${item.max_stock} ${item.unit} available for ${item.name}`, 'warning');
+        sellBtn.disabled = true;
+        return;
+      }
+      input.style.borderColor = '';
+      item.quantity = val;
+      const calcEl = listEl.querySelector(`[data-calc-for="${pid}"]`);
+      if (calcEl) {
+        calcEl.textContent = `${formatETB(item.unit_price)} × ${item.quantity} = ${formatETB(item.unit_price * item.quantity)}`;
+      }
+      totalEl.textContent = formatETB(cartTotal());
+      const allValid = cart.every((c) => c.quantity > 0 && c.quantity <= c.max_stock);
+      sellBtn.disabled = !allValid;
     });
   });
+
   listEl.querySelectorAll('[data-rem]').forEach((b) => {
     b.addEventListener('click', () => {
       cart = cart.filter((c) => c.product_id !== Number(b.dataset.rem));
@@ -260,13 +268,10 @@ async function renderPOS() {
 
 function openPaymentModal() {
   const total = cartTotal();
-  const customerOptions = customersCache
-    .map((c) => `<option value="${c.id}">${escapeHtml(c.full_name)}${c.phone ? ` (${escapeHtml(c.phone)})` : ''}</option>`)
-    .join('');
-
   let mode = 'CASH';
+  let singleBorrowCustomerName = '';
   let allocations = [
-    { method: 'CASH', amount: total, customer_id: '', reference_code: '' },
+    { method: 'CASH', amount: total, borrow_id: '', verified_customer: '', reference_code: '' },
   ];
 
   openModal({
@@ -274,8 +279,13 @@ function openPaymentModal() {
     size: 'modal-lg',
     bodyHtml: `
       <div class="flex justify-between items-center mb-4">
-        <span class="text-muted">Items in cart: <strong>${cart.reduce((a, c) => a + c.quantity, 0)}</strong></span>
+        <span class="text-muted">Items in cart: <strong>${cart.length}</strong> product(s)</span>
         <span class="mono font-bold" style="font-size:22px;color:var(--success)">${formatETB(total)}</span>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Customer Name (shown on Delivery Order &amp; History)</label>
+        <input id="sale-customer-name" class="form-control" placeholder="Walk-in Customer (or auto-filled from Borrow ID)" />
       </div>
 
       <label class="form-label">Payment Method</label>
@@ -295,6 +305,7 @@ function openPaymentModal() {
     onMount(overlay, close) {
       const fieldsEl = overlay.querySelector('#payment-fields');
       const confirmBtn = overlay.querySelector('#confirm-sale-btn');
+      const custNameInput = overlay.querySelector('#sale-customer-name');
 
       function renderFields() {
         overlay.querySelectorAll('[data-mode]').forEach((b) => {
@@ -317,18 +328,36 @@ function openPaymentModal() {
           fieldsEl.innerHTML = `
             <div class="form-row">
               <div class="form-group">
-                <label class="form-label">Customer *</label>
-                <select id="single-customer" class="form-control"><option value="">Select customer...</option>${customerOptions}</select>
+                <label class="form-label">Owner-Issued Borrow ID *</label>
+                <div class="flex gap-2">
+                  <input id="single-borrow-id" class="form-control mono" placeholder="e.g. BRW-20261224-XXXXXX" />
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-verify-borrow">Verify</button>
+                </div>
+                <div id="single-borrow-status" class="text-sm mt-1"></div>
               </div>
               <div class="form-group">
                 <label class="form-label">Due Date</label>
                 <input id="single-due" type="date" class="form-control" />
               </div>
             </div>`;
+          fieldsEl.querySelector('#btn-verify-borrow').addEventListener('click', async () => {
+            const code = fieldsEl.querySelector('#single-borrow-id').value.trim().toUpperCase();
+            const stEl = fieldsEl.querySelector('#single-borrow-status');
+            if (!code) return showToast('Enter a Borrow ID to verify', 'warning');
+            try {
+              const res = await api.validateBorrowId(code);
+              singleBorrowCustomerName = res.data.customer_name;
+              if (!custNameInput.value.trim()) custNameInput.value = res.data.customer_name;
+              stEl.innerHTML = `<span class="text-success font-semibold">✓ Eligible: ${escapeHtml(res.data.customer_name)} (Debt: ${formatETB(res.data.outstanding_debt)})</span>`;
+            } catch (err) {
+              singleBorrowCustomerName = '';
+              stEl.innerHTML = `<span class="text-error">${escapeHtml(err.message)}</span>`;
+            }
+          });
           return;
         }
 
-        // MULTIPLE split payment allocations
+        // MULTIPLE split payment allocations (with Owner-issued Borrow ID per credit row)
         fieldsEl.innerHTML = `
           <div id="alloc-list">
             ${allocations
@@ -350,7 +379,12 @@ function openPaymentModal() {
                 <div>
                   ${
                     a.method === 'BORROW'
-                      ? `<label class="form-label">Customer *</label><select class="form-control alloc-cust"><option value="">Select...</option>${customerOptions}</select>`
+                      ? `<label class="form-label">Borrow ID *</label>
+                         <div class="flex gap-1">
+                           <input class="form-control mono alloc-borrow-id" value="${escapeHtml(a.borrow_id || '')}" placeholder="BRW-..." />
+                           <button type="button" class="btn btn-secondary btn-sm alloc-verify-btn">Check</button>
+                         </div>
+                         <div class="text-sm alloc-cust-label">${a.verified_customer ? `<span class="text-success">✓ ${escapeHtml(a.verified_customer)}</span>` : ''}</div>`
                       : `<label class="form-label">Reference</label><input class="form-control alloc-ref" value="${escapeHtml(a.reference_code || '')}" placeholder="Optional" />`
                   }
                 </div>
@@ -364,13 +398,6 @@ function openPaymentModal() {
             <span id="alloc-sum" class="mono text-sm"></span>
           </div>
         `;
-
-        // Restore selected customer values
-        allocations.forEach((a, idx) => {
-          const row = fieldsEl.querySelector(`[data-alloc-idx="${idx}"]`);
-          const sel = row?.querySelector('.alloc-cust');
-          if (sel && a.customer_id) sel.value = String(a.customer_id);
-        });
 
         function updateSum() {
           const sum = allocations.reduce((s, a) => s + Number(a.amount || 0), 0);
@@ -391,8 +418,23 @@ function openPaymentModal() {
             allocations[idx].amount = Number(e.target.value || 0);
             updateSum();
           });
-          row.querySelector('.alloc-cust')?.addEventListener('change', (e) => {
-            allocations[idx].customer_id = e.target.value;
+          row.querySelector('.alloc-borrow-id')?.addEventListener('input', (e) => {
+            allocations[idx].borrow_id = e.target.value.trim().toUpperCase();
+            allocations[idx].verified_customer = '';
+          });
+          row.querySelector('.alloc-verify-btn')?.addEventListener('click', async () => {
+            const code = allocations[idx].borrow_id;
+            const lbl = row.querySelector('.alloc-cust-label');
+            if (!code) return showToast('Enter a Borrow ID', 'warning');
+            try {
+              const res = await api.validateBorrowId(code);
+              allocations[idx].verified_customer = res.data.customer_name;
+              if (!custNameInput.value.trim()) custNameInput.value = res.data.customer_name;
+              lbl.innerHTML = `<span class="text-success">✓ ${escapeHtml(res.data.customer_name)}</span>`;
+            } catch (err) {
+              allocations[idx].verified_customer = '';
+              lbl.innerHTML = `<span class="text-error">${escapeHtml(err.message)}</span>`;
+            }
           });
           row.querySelector('.alloc-ref')?.addEventListener('input', (e) => {
             allocations[idx].reference_code = e.target.value;
@@ -408,7 +450,7 @@ function openPaymentModal() {
         });
 
         fieldsEl.querySelector('#add-alloc-btn').addEventListener('click', () => {
-          allocations.push({ method: 'CASH', amount: 0, customer_id: '', reference_code: '' });
+          allocations.push({ method: 'CASH', amount: 0, borrow_id: '', verified_customer: '', reference_code: '' });
           renderFields();
         });
       }
@@ -421,8 +463,8 @@ function openPaymentModal() {
             if (allocations.length < 2 || Math.abs(currentSum - total) > 0.009) {
               const half = Math.round((total / 2) * 100) / 100;
               allocations = [
-                { method: 'CASH', amount: half, customer_id: '', reference_code: '' },
-                { method: 'BANK', amount: Math.round((total - half) * 100) / 100, customer_id: '', reference_code: '' },
+                { method: 'CASH', amount: half, borrow_id: '', verified_customer: '', reference_code: '' },
+                { method: 'BANK', amount: Math.round((total - half) * 100) / 100, borrow_id: '', verified_customer: '', reference_code: '' },
               ];
             }
           }
@@ -437,14 +479,15 @@ function openPaymentModal() {
         const payload = {
           items: cart.map((c) => ({ product_id: c.product_id, quantity: c.quantity })),
           payment_mode: mode,
+          customer_name: custNameInput.value.trim() || singleBorrowCustomerName || null,
         };
 
         if (mode === 'BANK') {
           payload.reference_code = overlay.querySelector('#single-ref')?.value.trim() || null;
         } else if (mode === 'BORROW') {
-          const cid = overlay.querySelector('#single-customer')?.value;
-          if (!cid) return showToast('Please select a customer for BORROW sale', 'warning');
-          payload.customer_id = Number(cid);
+          const bid = overlay.querySelector('#single-borrow-id')?.value.trim().toUpperCase();
+          if (!bid) return showToast('Please enter a valid Owner-issued Borrow ID', 'warning');
+          payload.borrow_id = bid;
           payload.due_date = overlay.querySelector('#single-due')?.value || null;
         } else if (mode === 'MULTIPLE') {
           const allocSum = Math.round(allocations.reduce((s, a) => s + Number(a.amount || 0), 0) * 100) / 100;
@@ -452,14 +495,14 @@ function openPaymentModal() {
             return showToast(`Payment allocations (${formatETB(allocSum)}) must equal sale total (${formatETB(total)})`, 'warning');
           }
           for (const a of allocations) {
-            if (a.method === 'BORROW' && !a.customer_id) {
-              return showToast('Please select a customer for every BORROW allocation', 'warning');
+            if (a.method === 'BORROW' && !a.borrow_id) {
+              return showToast('Please enter an Owner-issued Borrow ID for every BORROW allocation', 'warning');
             }
           }
           payload.allocations = allocations.map((a) => ({
             method: a.method,
             amount: Number(a.amount),
-            customer_id: a.method === 'BORROW' && a.customer_id ? Number(a.customer_id) : null,
+            borrow_id: a.method === 'BORROW' ? a.borrow_id : null,
             reference_code: a.reference_code || null,
           }));
         }
@@ -471,7 +514,7 @@ function openPaymentModal() {
         try {
           const res = await api.createSale(payload);
           cart = [];
-          showToast(`Sale complete! Receipt: ${res.data.receipt_number}`);
+          showToast(`Sale complete! Receipt: ${res.data.receipt_number}. Sent to Supplier Manager for handover.`);
           close();
           await refreshSummaryStrip();
           await renderPOS();
@@ -491,37 +534,47 @@ function openPaymentModal() {
 // 2. SALES HISTORY & SELF-CANCELLATION
 // ------------------------------------------------------------------
 async function renderHistory(state = { page: 1, search: '' }) {
-  const res = await api.listSales({ page: state.page, limit: 15, search: state.search });
-  const sales = res.data || [];
+  const res = await api.listSaleItems({ page: state.page, limit: 30, search: state.search });
+  const items = res.data || [];
 
   viewEl.innerHTML = `
     <div class="card">
       <div class="toolbar">
-        <h2 class="card-title">My Sales History</h2>
-        <input id="his-search" class="form-control" style="width:240px" placeholder="Search receipt #..." value="${escapeHtml(state.search)}" />
+        <h2 class="card-title">My Sales History (Per-Product Records)</h2>
+        <input id="his-search" class="form-control" style="width:240px" placeholder="Search receipt, product, customer..." value="${escapeHtml(state.search)}" />
       </div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>Receipt</th><th>Date</th><th>Mode</th><th>Status</th><th class="text-right">Total</th><th class="text-right">Actions</th></tr></thead>
+          <thead><tr><th>Transaction</th><th>Product</th><th>Product ID</th><th class="text-right">Qty</th><th class="text-right">Unit Price</th><th class="text-right">Subtotal</th><th>Customer</th><th>Mode</th><th>Date</th><th>Status</th><th class="text-right">Action</th></tr></thead>
           <tbody>
             ${
-              sales.length
-                ? sales
-                    .map(
-                      (s) => `
-                  <tr>
-                    <td class="mono font-semibold">${escapeHtml(s.receipt_number)}</td>
-                    <td class="mono text-sm">${formatDateTime(s.created_at)}</td>
-                    <td>${statusBadge(s.payment_mode)}</td>
-                    <td>${statusBadge(s.status)}</td>
-                    <td class="text-right mono tabular">${formatETB(s.total_amount)}</td>
+              items.length
+                ? items
+                    .map((i, idx) => {
+                      const isFirst = idx === 0 || items[idx - 1].sale_id !== i.sale_id;
+                      return `
+                  <tr style="${isFirst ? 'border-top:2px solid var(--border-strong)' : ''}">
+                    <td class="mono font-semibold">${escapeHtml(i.receipt_number)}</td>
+                    <td class="font-semibold">${escapeHtml(i.product_name)}</td>
+                    <td class="mono text-sm">${escapeHtml(i.product_sku || '—')}</td>
+                    <td class="text-right mono">${i.quantity}</td>
+                    <td class="text-right mono">${formatETB(i.unit_price)}</td>
+                    <td class="text-right mono font-bold">${formatETB(i.subtotal)}</td>
+                    <td>${escapeHtml(i.customer_name || 'Walk-in')}</td>
+                    <td>${statusBadge(i.payment_mode)}</td>
+                    <td class="mono text-sm">${formatDateTime(i.sale_date)}</td>
+                    <td>${statusBadge(i.sale_status)}</td>
                     <td class="text-right">
-                      ${s.status === 'COMPLETED' ? `<button type="button" class="btn btn-danger btn-sm" data-cancel="${s.id}">Cancel</button>` : `<span class="text-sm text-muted">Cancelled</span>`}
+                      ${
+                        isFirst && i.sale_status === 'COMPLETED'
+                          ? `<button type="button" class="btn btn-danger btn-sm" data-cancel="${i.sale_id}">Cancel Tx</button>`
+                          : ''
+                      }
                     </td>
-                  </tr>`
-                    )
+                  </tr>`;
+                    })
                     .join('')
-                : `<tr><td colspan="6" class="empty-state">No sales recorded yet.</td></tr>`
+                : `<tr><td colspan="11" class="empty-state">No sales recorded yet.</td></tr>`
             }
           </tbody>
         </table>
@@ -562,6 +615,39 @@ async function renderHistory(state = { page: 1, search: '' }) {
       });
     });
   });
+}
+
+// ------------------------------------------------------------------
+// 2b. DELIVERY STATUS (Cashier monitors Supplier Manager handover)
+// ------------------------------------------------------------------
+async function renderDeliveries(state = { page: 1 }) {
+  const res = await api.listDeliveries({ page: state.page, limit: 20 });
+  const rows = res.data || [];
+  viewEl.innerHTML = `
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Customer Order Deliveries</h2></div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Customer</th><th>Transaction</th><th>Items</th><th>Status</th><th>Updated</th></tr></thead>
+          <tbody>
+            ${
+              rows.length
+                ? rows.map((d) => `<tr>
+                    <td class="font-bold">${escapeHtml(d.customer_name)}</td>
+                    <td class="mono text-sm">${escapeHtml(d.receipt_number)}</td>
+                    <td class="text-sm">${(d.items || []).map((it) => `${escapeHtml(it.product_name)} × ${it.quantity}`).join(', ')}</td>
+                    <td>${statusBadge(d.status)}</td>
+                    <td class="mono text-sm">${formatDateTime(d.updated_at || d.created_at)}</td>
+                  </tr>`).join('')
+                : `<tr><td colspan="5" class="empty-state">No delivery requests yet.</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+      ${renderPaginationHtml(res.meta)}
+    </div>
+  `;
+  viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderDeliveries({ page: Number(b.dataset.page) })));
 }
 
 // ------------------------------------------------------------------
@@ -722,29 +808,70 @@ async function renderRequests() {
 // 5. DAILY CLOSING SUMMARY
 // ------------------------------------------------------------------
 async function renderClosing() {
-  const today = new Date().toISOString().slice(0, 10);
-  const res = await api.listSales({ startDate: today, endDate: today, limit: 200 });
-  const all = res.data || [];
-  const active = all.filter((s) => s.status === 'COMPLETED');
-  const cancelled = all.filter((s) => s.status === 'CANCELLED');
-  const total = active.reduce((a, s) => a + Number(s.total_amount || 0), 0);
-  const cash = active.reduce((a, s) => a + Number(s.cash_amount || 0), 0);
-  const bank = active.reduce((a, s) => a + Number(s.bank_amount || 0), 0);
-  const borrow = active.reduce((a, s) => a + Number(s.borrow_amount || 0), 0);
+  const res = await api.previewDailyClosing();
+  const { closing_date, already_submitted, existing_submission, summary } = res.data;
+  const t = summary.totals;
 
   viewEl.innerHTML = `
-    <div class="kpi-grid-4 mb-4">
-      <div class="kpi-card"><span class="kpi-label">Closing Date</span><div class="kpi-value">${today}</div></div>
-      <div class="kpi-card"><span class="kpi-label">Active Sales Count</span><div class="kpi-value green">${active.length}</div></div>
-      <div class="kpi-card"><span class="kpi-label">Cancelled Sales</span><div class="kpi-value red">${cancelled.length}</div></div>
-      <div class="kpi-card"><span class="kpi-label">Total Active Sales</span><div class="kpi-value green">${formatETB(total)}</div></div>
+    <div class="card mb-4">
+      <div class="toolbar" style="margin-bottom:0">
+        <div>
+          <h2 class="card-title">Daily Closing Report — ${escapeHtml(closing_date)}</h2>
+          <p class="card-subtitle">${already_submitted ? `Already submitted as ${escapeHtml(existing_submission.closing_code)}` : 'Review today’s transactions and submit to the Owner.'}</p>
+        </div>
+        <div class="flex gap-2">
+          ${
+            already_submitted
+              ? `<button type="button" class="btn btn-secondary" id="btn-dl-my-closing">Download CSV</button>`
+              : `<button type="button" class="btn btn-primary" id="btn-submit-closing">Submit to Owner</button>`
+          }
+        </div>
+      </div>
     </div>
-    <div class="kpi-grid-3">
-      <div class="kpi-card"><span class="kpi-label">Cash Sales Collected</span><div class="kpi-value">${formatETB(cash)}</div></div>
-      <div class="kpi-card"><span class="kpi-label">Bank Sales Collected</span><div class="kpi-value">${formatETB(bank)}</div></div>
-      <div class="kpi-card"><span class="kpi-label">Borrow / Credit Issued</span><div class="kpi-value amber">${formatETB(borrow)}</div></div>
+    <div class="kpi-grid-4 mb-4">
+      <div class="kpi-card"><span class="kpi-label">Total Active Sales</span><div class="kpi-value green">${formatETB(t.total_sales)}</div><span class="kpi-hint">${t.completed_count} completed / ${t.cancelled_count} cancelled</span></div>
+      <div class="kpi-card"><span class="kpi-label">Cash Sales</span><div class="kpi-value">${formatETB(t.cash_sales)}</div></div>
+      <div class="kpi-card"><span class="kpi-label">Bank Sales</span><div class="kpi-value">${formatETB(t.bank_sales)}</div></div>
+      <div class="kpi-card"><span class="kpi-label">Borrow Sales</span><div class="kpi-value amber">${formatETB(t.borrow_sales)}</div><span class="kpi-hint">Repayments: ${formatETB(t.debt_repayments_total)}</span></div>
+    </div>
+    <div class="card">
+      <h3 class="card-title mb-3">Products Sold Today (${(summary.products_sold || []).length})</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Receipt</th><th>Product ID</th><th>Product</th><th class="text-right">Qty</th><th class="text-right">Subtotal</th></tr></thead>
+          <tbody>
+            ${
+              (summary.products_sold || []).length
+                ? summary.products_sold.map((p) => `<tr><td class="mono">${escapeHtml(p.receipt_number)}</td><td class="mono text-sm">${escapeHtml(p.product_sku || '—')}</td><td>${escapeHtml(p.product_name)}</td><td class="text-right mono">${p.quantity}</td><td class="text-right mono">${formatETB(p.subtotal)}</td></tr>`).join('')
+                : `<tr><td colspan="5" class="empty-state">No products sold today.</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
     </div>
   `;
+
+  document.getElementById('btn-submit-closing')?.addEventListener('click', async () => {
+    try {
+      await api.submitDailyClosing({ closing_date });
+      showToast('Daily closing submitted to Owner');
+      renderClosing();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  document.getElementById('btn-dl-my-closing')?.addEventListener('click', async () => {
+    const r = await fetch(api.downloadDailyClosingUrl(existing_submission.id), {
+      headers: { Authorization: `Bearer ${localStorage.getItem('suqflow_token')}` },
+    });
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = existing_submission.report_filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
 }
 
 // Bootstrap

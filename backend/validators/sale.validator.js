@@ -9,6 +9,8 @@ export const createSaleValidator = [
     .isIn(PAYMENT_MODES)
     .withMessage(`payment_mode must be one of: ${PAYMENT_MODES.join(', ')}`),
   body('customer_id').optional({ nullable: true }).isInt({ min: 1 }),
+  body('customer_name').optional({ nullable: true }).isString().trim(),
+  body('borrow_id').optional({ nullable: true }).isString().trim(),
   body('reference_code').optional({ nullable: true }).isString().trim(),
   body('due_date').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('due_date must be YYYY-MM-DD'),
   body('notes').optional({ nullable: true }).isString().trim(),
@@ -28,6 +30,10 @@ export const createSaleValidator = [
     .optional({ nullable: true })
     .isInt({ min: 1 })
     .withMessage('Allocation customer_id must be a positive integer'),
+  body('allocations.*.borrow_id')
+    .optional({ nullable: true })
+    .isString()
+    .trim(),
   body('allocations.*.due_date')
     .optional({ nullable: true, checkFalsy: true })
     .isISO8601()

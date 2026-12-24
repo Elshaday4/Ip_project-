@@ -3,11 +3,12 @@ import { query } from '../config/db.js';
 export async function createSale(data, connection = null) {
   const result = await query(
     `INSERT INTO sales (
-      receipt_number, cashier_id, subtotal, total_amount, payment_mode, status, notes
-    ) VALUES (?, ?, ?, ?, ?, 'COMPLETED', ?)`,
+      receipt_number, cashier_id, customer_name, subtotal, total_amount, payment_mode, status, notes
+    ) VALUES (?, ?, ?, ?, ?, ?, 'COMPLETED', ?)`,
     [
       data.receipt_number,
       data.cashier_id,
+      data.customer_name || null,
       data.subtotal,
       data.total_amount,
       data.payment_mode,
@@ -154,4 +155,72 @@ export async function markCancelled(id, { cancelledBy, reason }, connection = nu
     connection
   );
   return findById(id, connection);
+}
+
+/**
+ * Returns separate per-product records for Sales History (Feature #7)
+ * while preserving the parent transaction ID (`receipt_number`, `sale_id`)
+ * and without duplicating `sale_total` in report sums.
+ */
+export async function findLineItemsHistory(
+  { search, cashierId, paymentMode, status, startDate, endDate, limit = 50, offset = 0 } = {},
+  connection = null
+) {
+  const where = [];
+  const params = [];
+
+  if (search) {
+    const like = `%${search}%`;
+    where.push('(s.receipt_number LIKE ? OR si.product_name LIKE ? OR p.sku LIKE ? OR s.customer_name LIKE ?)');
+    params.push(like, like, like, like);
+  }
+  if (cashierId) {
+    where.push('s.cashier_id = ?');
+    params.push(Number(cashierId));
+  }
+  if (paymentMode) {
+    where.push('s.payment_mode = ?');
+    params.push(paymentMode);
+  }
+  if (status) {
+    where.push('s.status = ?');
+    params.push(status);
+  }
+  if (startDate) {
+    where.push('DATE(s.created_at) >= ?');
+    params.push(startDate);
+  }
+  if (endDate) {
+    where.push('DATE(s.created_at) <= ?');
+    params.push(endDate);
+  }
+
+  const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const countRows = await query(
+    `SELECT COUNT(*) AS total
+     FROM sale_items si
+     JOIN sales s ON s.id = si.sale_id
+     LEFT JOIN products p ON p.id = si.product_id
+     ${whereClause}`,
+    params,
+    connection
+  );
+  const rows = await query(
+    `SELECT si.id AS item_id, si.sale_id, s.receipt_number, s.created_at AS sale_date,
+            s.customer_name, s.cashier_id, u.full_name AS cashier_name,
+            s.payment_mode, s.status AS sale_status, s.total_amount AS transaction_total,
+            si.product_id, p.sku AS product_sku, si.product_name,
+            si.quantity, si.unit_price, si.subtotal
+     FROM sale_items si
+     JOIN sales s ON s.id = si.sale_id
+     JOIN users u ON u.id = s.cashier_id
+     LEFT JOIN products p ON p.id = si.product_id
+     ${whereClause}
+     ORDER BY s.created_at DESC, s.id DESC, si.id ASC
+     LIMIT ? OFFSET ?`,
+    [...params, limit, offset],
+    connection
+  );
+
+  return { rows, total: Number(countRows[0]?.total || 0) };
 }

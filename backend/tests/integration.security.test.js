@@ -102,7 +102,7 @@ describe('Security, Validation, Concurrency & Edge-Case Integration Tests', () =
     expect(search.body.data.length).toBe(0);
   });
 
-  test('Prevents OWNER demotion, self-deactivation, and duplicate SKU/username/phone', async () => {
+  test('Prevents OWNER demotion, self-deactivation, and duplicate username/phone', async () => {
     const demote = await request(app)
       .put(`/api/v1/users/${ownerId}`)
       .set('Authorization', `Bearer ${ownerToken}`)
@@ -114,11 +114,13 @@ describe('Security, Validation, Concurrency & Edge-Case Integration Tests', () =
       .set('Authorization', `Bearer ${ownerToken}`);
     expect(selfDeact.status).toBe(400);
 
-    const dupSku = await request(app)
+    // Product ID is auto-generated, so two creates produce distinct SKUs
+    const autoP = await request(app)
       .post('/api/v1/products')
       .set('Authorization', `Bearer ${ownerToken}`)
-      .send({ sku: 'QA-ITEM-1', name: 'Dup', cost_price: 10, selling_price: 20 });
-    expect(dupSku.status).toBe(409);
+      .send({ name: 'Auto SKU Product', cost_price: 10, selling_price: 20 });
+    expect(autoP.status).toBe(201);
+    expect(autoP.body.data.sku).toMatch(/^PRD-/);
 
     const dupUser = await request(app)
       .post('/api/v1/users')
@@ -173,6 +175,13 @@ describe('Security, Validation, Concurrency & Edge-Case Integration Tests', () =
   });
 
   test('Split-payment sale exposes exact cash_amount, bank_amount, borrow_amount in listSales', async () => {
+    // Issue Owner Borrow ID first
+    const bidRes = await request(app)
+      .post('/api/v1/borrow-ids')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ customer_id: customerId });
+    const borrowCode = bidRes.body.data.borrow_id;
+
     // 5 units @ 100 = 500 ETB -> 100 CASH + 150 BANK + 250 BORROW
     const sale = await request(app)
       .post('/api/v1/sales')
@@ -183,7 +192,7 @@ describe('Security, Validation, Concurrency & Edge-Case Integration Tests', () =
         allocations: [
           { method: 'CASH', amount: 100 },
           { method: 'BANK', amount: 150, reference_code: 'BNK-1' },
-          { method: 'BORROW', amount: 250, customer_id: customerId },
+          { method: 'BORROW', amount: 250, borrow_id: borrowCode },
         ],
       });
     expect(sale.status).toBe(201);

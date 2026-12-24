@@ -4,14 +4,17 @@ export async function create(data, connection = null) {
   const result = await query(
     `INSERT INTO debts (
       borrow_id, customer_id, sale_id, payment_allocation_id,
+      customer_borrow_id_id, issued_borrow_code,
       principal_amount, amount_paid, outstanding_balance,
       status, due_date, notes, created_by
-    ) VALUES (?, ?, ?, ?, ?, 0, ?, 'OPEN', ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'OPEN', ?, ?, ?)`,
     [
       data.borrow_id,
       data.customer_id,
       data.sale_id || null,
       data.payment_allocation_id || null,
+      data.customer_borrow_id_id || null,
+      data.issued_borrow_code || null,
       data.principal_amount,
       data.principal_amount,
       data.due_date || null,

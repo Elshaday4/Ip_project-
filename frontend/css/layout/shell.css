@@ -32,12 +32,14 @@
 }
 
 .sidebar-brand img {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  object-fit: cover;
-  background: #ffffff;
-  padding: 2px;
+  height: 36px;
+  width: auto;
+  max-width: 160px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: transparent;
+  padding: 0;
+  flex-shrink: 0;
 }
 
 .sidebar-brand-title {
@@ -236,12 +238,14 @@ html.dark .btn-logout-sidebar {
 }
 
 .role-topbar-brand img {
-  width: 34px;
   height: 34px;
-  border-radius: 8px;
-  background: #ffffff;
-  padding: 2px;
-  object-fit: cover;
+  width: auto;
+  max-width: 145px;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .role-topbar-meta h1 {

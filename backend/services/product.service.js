@@ -3,6 +3,7 @@ import * as inventoryModel from '../models/inventory.model.js';
 import { withTransaction } from '../config/db.js';
 import { conflict, notFound } from '../utils/AppError.js';
 import { roundMoney, roundQty } from '../utils/money.js';
+import { generateProductId } from '../utils/receipt.js';
 import { AUDIT_ACTIONS } from '../config/constants.js';
 import { recordAudit } from './auditLog.service.js';
 import { checkAndNotifyLowStock } from './notification.service.js';
@@ -44,9 +45,13 @@ export async function checkAvailability(id, requiredQty) {
 }
 
 export async function createProduct(payload, actor, meta = {}) {
-  const sku = payload.sku.trim();
-  const existingSku = await productModel.findBySku(sku);
-  if (existingSku) throw conflict('A product with this SKU already exists');
+  // Always auto-generate a unique, permanent Product ID on the server (Feature #1)
+  let sku = generateProductId();
+  for (let i = 0; i < 5; i++) {
+    const existingSku = await productModel.findBySku(sku);
+    if (!existingSku) break;
+    sku = generateProductId();
+  }
 
   if (payload.barcode) {
     const existingBarcode = await productModel.findByBarcode(payload.barcode.trim());

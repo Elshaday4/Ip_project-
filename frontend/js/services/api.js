@@ -100,9 +100,34 @@ export const api = {
 
   // Sales
   listSales: (params) => apiRequest(`/sales${buildQuery(params)}`),
+  listSaleItems: (params) => apiRequest(`/sales/items${buildQuery(params)}`),
   getSale: (id) => apiRequest(`/sales/${id}`),
   createSale: (data) => apiRequest('/sales', { method: 'POST', body: data }),
   cancelSale: (id, reason) => apiRequest(`/sales/${id}/cancel`, { method: 'POST', body: { reason } }),
+
+  // Owner-issued Borrow IDs
+  listBorrowIds: (params) => apiRequest(`/borrow-ids${buildQuery(params)}`),
+  issueBorrowId: (data) => apiRequest('/borrow-ids', { method: 'POST', body: data }),
+  updateBorrowIdStatus: (id, data) => apiRequest(`/borrow-ids/${id}/status`, { method: 'PATCH', body: data }),
+  validateBorrowId: (code) => apiRequest(`/borrow-ids/validate/${encodeURIComponent(code)}`),
+
+  // Owner Procurements
+  listProcurements: (params) => apiRequest(`/procurements${buildQuery(params)}`),
+  createProcurement: (data) => apiRequest('/procurements', { method: 'POST', body: data }),
+  updateProcurement: (id, data) => apiRequest(`/procurements/${id}`, { method: 'PUT', body: data }),
+  confirmProcurement: (id) => apiRequest(`/procurements/${id}/confirm`, { method: 'POST' }),
+  reportProcurementMismatch: (id, reason) =>
+    apiRequest(`/procurements/${id}/mismatch`, { method: 'POST', body: { reason } }),
+
+  // Delivery Confirmations
+  listDeliveries: (params) => apiRequest(`/deliveries${buildQuery(params)}`),
+  updateDeliveryStatus: (id, data) => apiRequest(`/deliveries/${id}/status`, { method: 'PATCH', body: data }),
+
+  // Daily Closings
+  previewDailyClosing: (params) => apiRequest(`/daily-closings/preview${buildQuery(params)}`),
+  submitDailyClosing: (data) => apiRequest('/daily-closings/submit', { method: 'POST', body: data }),
+  listDailyClosings: (params) => apiRequest(`/daily-closings${buildQuery(params)}`),
+  downloadDailyClosingUrl: (id) => `${API_BASE_URL}/daily-closings/${id}/download`,
 
   // Debts
   listDebts: (params) => apiRequest(`/debts${buildQuery(params)}`),

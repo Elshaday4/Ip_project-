@@ -17,6 +17,20 @@ export async function list(req, res) {
   return sendPaginated(res, rows, total, pagination.page, pagination.limit);
 }
 
+export async function listItems(req, res) {
+  const pagination = parsePagination(req.query, { page: 1, limit: 50, maxLimit: 200 });
+  const filters = {
+    search: req.query.search,
+    cashierId: req.query.cashier_id,
+    paymentMode: req.query.payment_mode,
+    status: req.query.status,
+    startDate: req.query.startDate,
+    endDate: req.query.endDate,
+  };
+  const { rows, total } = await saleService.listSaleItemsHistory(filters, pagination, req.user);
+  return sendPaginated(res, rows, total, pagination.page, pagination.limit);
+}
+
 export async function getById(req, res) {
   const sale = await saleService.getSaleById(Number(req.params.id), req.user);
   return sendSuccess(res, sale);

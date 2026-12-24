@@ -49,6 +49,10 @@ function createInitialState() {
       notifications: 1,
       audit_logs: 1,
       product_requests: 1,
+      borrow_ids: 1,
+      procurement_requests: 1,
+      delivery_requests: 1,
+      daily_closings: 1,
     },
     tables: {
       users: [],
@@ -66,6 +70,10 @@ function createInitialState() {
       notifications: [],
       audit_logs: [],
       product_requests: [],
+      borrow_ids: [],
+      procurement_requests: [],
+      delivery_requests: [],
+      daily_closings: [],
     },
   };
 }
@@ -74,14 +82,35 @@ function parseSetFields(sql, params) {
   const match = sql.match(/SET\s+([\s\S]+?)\s+WHERE/i);
   if (!match) return { updates: {}, remainingParams: params };
   const setPart = match[1];
-  const assignments = setPart.split(',').map((s) => s.trim());
+  // Split on commas outside parentheses so COALESCE(?, col) stays intact
+  const assignments = [];
+  let depth = 0;
+  let current = '';
+  for (const ch of setPart) {
+    if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    if (ch === ',' && depth === 0) {
+      if (current.trim()) assignments.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim()) assignments.push(current.trim());
+
   const updates = {};
   let idx = 0;
   for (const assignment of assignments) {
-    const [colRaw, valRaw] = assignment.split('=').map((s) => s.trim());
+    const eqPos = assignment.indexOf('=');
+    if (eqPos === -1) continue;
+    const colRaw = assignment.slice(0, eqPos).trim();
+    const valRaw = assignment.slice(eqPos + 1).trim();
     const col = colRaw.replace(/^.*\./, '');
     if (valRaw === '?') {
       updates[col] = params[idx++];
+    } else if (/^COALESCE\(\s*\?\s*,\s*[^)]+\)$/i.test(valRaw)) {
+      const nextVal = params[idx++];
+      if (nextVal !== null && nextVal !== undefined) updates[col] = nextVal;
     } else if (valRaw.toUpperCase() === 'NOW()') {
       updates[col] = nowIso();
     } else if (valRaw.startsWith("'") && valRaw.endsWith("'")) {
@@ -448,9 +477,9 @@ export function createMockPool() {
 
     // ---- SALES ----
     if (upper.startsWith('INSERT INTO SALES')) {
-      const [receipt_number, cashier_id, subtotal, total_amount, payment_mode, notes] = params;
+      const [receipt_number, cashier_id, customer_name, subtotal, total_amount, payment_mode, notes] = params;
       return [insertRow('sales', {
-        receipt_number, cashier_id, subtotal, total_amount, payment_mode,
+        receipt_number, cashier_id, customer_name, subtotal, total_amount, payment_mode,
         status: 'COMPLETED', notes, cancelled_by: null, cancelled_at: null, cancellation_reason: null,
       })];
     }
@@ -482,6 +511,155 @@ export function createMockPool() {
       const sale = state.tables.sales.find((s) => s.id == remainingParams[0]);
       if (sale) Object.assign(sale, updates, { updated_at: nowIso() });
       return [{ affectedRows: sale ? 1 : 0 }];
+    }
+
+    // ---- SALE ITEMS HISTORY (Feature #7) ----
+    if (upper.includes('AS ITEM_ID') && upper.includes('FROM SALE_ITEMS SI')) {
+      const joined = state.tables.sale_items.map((si) => {
+        const s = state.tables.sales.find((x) => x.id === si.sale_id) || {};
+        const p = state.tables.products.find((x) => x.id === si.product_id) || {};
+        const u = state.tables.users.find((x) => x.id === s.cashier_id) || {};
+        return {
+          item_id: si.id,
+          sale_id: si.sale_id,
+          receipt_number: s.receipt_number,
+          sale_date: s.created_at,
+          created_at: s.created_at,
+          customer_name: s.customer_name,
+          cashier_id: s.cashier_id,
+          cashier_name: u.full_name || null,
+          payment_mode: s.payment_mode,
+          sale_status: s.status,
+          status: s.status,
+          transaction_total: s.total_amount,
+          product_id: si.product_id,
+          product_sku: p.sku || null,
+          product_name: si.product_name,
+          quantity: si.quantity,
+          unit_price: si.unit_price,
+          subtotal: si.subtotal,
+        };
+      });
+      const rows = applyWhere(joined, sql, params);
+      return [applyLimitOffset(rows, sql, params)];
+    }
+    if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM SALE_ITEMS SI')) {
+      const joined = state.tables.sale_items.map((si) => {
+        const s = state.tables.sales.find((x) => x.id === si.sale_id) || {};
+        return { ...si, cashier_id: s.cashier_id, status: s.status, payment_mode: s.payment_mode, created_at: s.created_at };
+      });
+      return [[{ total: applyWhere(joined, sql, params).length }]];
+    }
+
+    // ---- BORROW IDS (Feature #6) ----
+    if (upper.startsWith('INSERT INTO BORROW_IDS')) {
+      const [borrow_id, customer_id, issued_by, notes] = params;
+      return [insertRow('borrow_ids', { borrow_id, customer_id, status: 'ACTIVE', issued_by, notes, issued_at: nowIso() })];
+    }
+    if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM BORROW_IDS')) {
+      const joined = state.tables.borrow_ids.map((b) => {
+        const c = state.tables.customers.find((x) => x.id === b.customer_id) || {};
+        return { ...b, full_name: c.full_name, phone: c.phone };
+      });
+      return [[{ total: applyWhere(joined, sql, params).length }]];
+    }
+    if (upper.startsWith('SELECT') && upper.includes('FROM BORROW_IDS')) {
+      const fromIdx = upper.indexOf('FROM BORROW_IDS');
+      const outerSql = sql.slice(fromIdx);
+      const joined = state.tables.borrow_ids.map((b) => {
+        const c = state.tables.customers.find((x) => x.id === b.customer_id) || {};
+        const u = state.tables.users.find((x) => x.id === b.issued_by) || {};
+        const outstanding = round2(state.tables.debts.filter((d) => d.customer_id === b.customer_id && (d.status === 'OPEN' || d.status === 'PARTIAL')).reduce((a, d) => a + Number(d.outstanding_balance), 0));
+        return { ...b, customer_name: c.full_name || null, customer_phone: c.phone || null, customer_is_active: c.is_active ?? 1, issued_by_name: u.full_name || null, outstanding_debt: outstanding };
+      });
+      return [applyLimitOffset(applyWhere(joined, outerSql, params), sql, params)];
+    }
+    if (upper.startsWith('UPDATE BORROW_IDS')) {
+      const { updates, remainingParams } = parseSetFields(sql, params);
+      const row = state.tables.borrow_ids.find((b) => b.id == remainingParams[0]);
+      if (row) Object.assign(row, updates, { updated_at: nowIso() });
+      return [{ affectedRows: row ? 1 : 0 }];
+    }
+
+    // ---- PROCUREMENT REQUESTS (Feature #5) ----
+    if (upper.startsWith('INSERT INTO PROCUREMENT_REQUESTS')) {
+      const [request_code, product_id, is_new_product, product_name, category, unit, selling_price, reorder_level, description, supplier_id, quantity, purchase_cost, transport_expense, loading_expense, other_expense, total_acquisition_cost, purchase_date, requested_by] = params;
+      return [insertRow('procurement_requests', {
+        request_code, product_id, is_new_product, product_name, category, unit,
+        selling_price, reorder_level, description, supplier_id, quantity, purchase_cost,
+        transport_expense, loading_expense, other_expense, total_acquisition_cost,
+        purchase_date, status: 'PENDING', mismatch_reason: null, mismatch_reported_at: null,
+        mismatch_reported_by: null, confirmed_by: null, confirmed_at: null,
+        inventory_movement_id: null, requested_by,
+      })];
+    }
+    if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM PROCUREMENT_REQUESTS')) {
+      return [[{ total: applyWhere(state.tables.procurement_requests, sql, params).length }]];
+    }
+    if (upper.startsWith('SELECT') && upper.includes('FROM PROCUREMENT_REQUESTS')) {
+      const joined = state.tables.procurement_requests.map((pr) => {
+        const p = state.tables.products.find((x) => x.id === pr.product_id);
+        const s = state.tables.suppliers.find((x) => x.id === pr.supplier_id);
+        const u = state.tables.users.find((x) => x.id === pr.requested_by);
+        return { ...pr, product_sku: p?.sku || null, supplier_name: s?.name || null, requested_by_name: u?.full_name || null };
+      });
+      return [applyLimitOffset(applyWhere(joined, sql, params), sql, params)];
+    }
+    if (upper.startsWith('UPDATE PROCUREMENT_REQUESTS')) {
+      const { updates, remainingParams } = parseSetFields(sql, params);
+      const row = state.tables.procurement_requests.find((p) => p.id == remainingParams[0]);
+      if (row) Object.assign(row, updates, { updated_at: nowIso() });
+      return [{ affectedRows: row ? 1 : 0 }];
+    }
+
+    // ---- DELIVERY REQUESTS (Feature #9) ----
+    if (upper.startsWith('INSERT INTO DELIVERY_REQUESTS')) {
+      const [delivery_code, sale_id, receipt_number, customer_name, cashier_id, notes] = params;
+      return [insertRow('delivery_requests', { delivery_code, sale_id, receipt_number, customer_name, cashier_id, status: 'PENDING', confirmed_by: null, confirmed_at: null, notes })];
+    }
+    if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM DELIVERY_REQUESTS')) {
+      return [[{ total: applyWhere(state.tables.delivery_requests, sql, params).length }]];
+    }
+    if (upper.startsWith('SELECT') && upper.includes('FROM DELIVERY_REQUESTS')) {
+      const joined = state.tables.delivery_requests.map((dr) => {
+        const u = state.tables.users.find((x) => x.id === dr.cashier_id);
+        const s = state.tables.sales.find((x) => x.id === dr.sale_id);
+        return { ...dr, cashier_name: u?.full_name || null, sale_total_amount: s?.total_amount, sale_status: s?.status };
+      });
+      return [applyLimitOffset(applyWhere(joined, sql, params), sql, params)];
+    }
+    if (upper.startsWith('UPDATE DELIVERY_REQUESTS')) {
+      if (upper.includes("SET STATUS = 'CANCELLED' WHERE SALE_ID = ?")) {
+        const saleId = params[0];
+        let count = 0;
+        for (const dr of state.tables.delivery_requests) {
+          if (dr.sale_id == saleId && dr.status !== 'DELIVERED') {
+            dr.status = 'CANCELLED';
+            count++;
+          }
+        }
+        return [{ affectedRows: count }];
+      }
+      const { updates, remainingParams } = parseSetFields(sql, params);
+      const row = state.tables.delivery_requests.find((d) => d.id == remainingParams[0]);
+      if (row) Object.assign(row, updates, { updated_at: nowIso() });
+      return [{ affectedRows: row ? 1 : 0 }];
+    }
+
+    // ---- DAILY CLOSINGS (Feature #8) ----
+    if (upper.startsWith('INSERT INTO DAILY_CLOSINGS')) {
+      const [closing_code, user_id, role, closing_date, summary_json, report_filename, notes] = params;
+      return [insertRow('daily_closings', { closing_code, user_id, role, closing_date, summary_json, report_filename, status: 'SUBMITTED', notes, submitted_at: nowIso() })];
+    }
+    if (upper.startsWith('SELECT COUNT(*) AS TOTAL FROM DAILY_CLOSINGS')) {
+      return [[{ total: applyWhere(state.tables.daily_closings, sql, params).length }]];
+    }
+    if (upper.startsWith('SELECT') && upper.includes('FROM DAILY_CLOSINGS')) {
+      const joined = state.tables.daily_closings.map((dc) => {
+        const u = state.tables.users.find((x) => x.id === dc.user_id);
+        return { ...dc, user_name: u?.full_name || null, user_username: u?.username || null };
+      });
+      return [applyLimitOffset(applyWhere(joined, sql, params), sql, params)];
     }
 
     // ---- SALE ITEMS ----
@@ -529,9 +707,10 @@ export function createMockPool() {
 
     // ---- DEBTS ----
     if (upper.startsWith('INSERT INTO DEBTS')) {
-      const [borrow_id, customer_id, sale_id, payment_allocation_id, principal_amount, outstanding_balance, due_date, notes, created_by] = params;
+      const [borrow_id, customer_id, sale_id, payment_allocation_id, customer_borrow_id_id, issued_borrow_code, principal_amount, outstanding_balance, due_date, notes, created_by] = params;
       return [insertRow('debts', {
         borrow_id, customer_id, sale_id, payment_allocation_id,
+        customer_borrow_id_id, issued_borrow_code,
         principal_amount, amount_paid: 0, outstanding_balance,
         status: 'OPEN', due_date, notes, created_by,
       })];

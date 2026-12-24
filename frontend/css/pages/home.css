@@ -3,17 +3,46 @@
    ========================================================================== */
 
 .home-page {
-  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
   background: var(--bg);
-  padding: 16px;
+  padding: 14px 18px;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .home-container {
-  max-width: 1360px;
+  max-width: 1440px;
+  width: 100%;
   margin: 0 auto;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
+}
+
+@media (min-width: 1025px) {
+  .home-page {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .home-grid {
+    flex: 1;
+    min-height: 0;
+  }
+  .home-hero-card {
+    min-height: 0 !important;
+    height: 100%;
+  }
+  .home-left {
+    gap: 18px !important;
+    min-height: 0;
+  }
+  .role-feature-card {
+    min-height: 220px !important;
+    padding: 16px !important;
+  }
 }
 
 /* Top Pill Navbar */
@@ -79,11 +108,14 @@ html.dark .nav-pill-link.active {
 }
 
 .brand-pill-left img {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: #ffffff;
-  padding: 2px;
+  height: 28px;
+  width: auto;
+  max-width: 140px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0;
+  display: block;
 }
 
 .brand-pill-left span.am {

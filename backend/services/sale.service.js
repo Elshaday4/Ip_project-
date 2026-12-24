@@ -5,9 +5,11 @@ import * as productModel from '../models/product.model.js';
 import * as customerModel from '../models/customer.model.js';
 import * as inventoryModel from '../models/inventory.model.js';
 import * as debtModel from '../models/debt.model.js';
+import * as deliveryModel from '../models/delivery.model.js';
+import { validateBorrowIdCode } from './borrowId.service.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/AppError.js';
 import { roundMoney, roundQty } from '../utils/money.js';
-import { generateBorrowId, generateReceiptNumber } from '../utils/receipt.js';
+import { generateDebtCode, generateDeliveryCode, generateReceiptNumber } from '../utils/receipt.js';
 import { AUDIT_ACTIONS, ROLES } from '../config/constants.js';
 import { recordAudit } from './auditLog.service.js';
 import { checkAndNotifyLowStock, createNotification } from './notification.service.js';
@@ -19,6 +21,14 @@ export async function listSales(filters, pagination, actor) {
     effectiveFilters.cashierId = actor.id;
   }
   return saleModel.findAll({ ...effectiveFilters, ...pagination });
+}
+
+export async function listSaleItemsHistory(filters, pagination, actor) {
+  const effectiveFilters = { ...filters };
+  if (actor.role === ROLES.CASHIER) {
+    effectiveFilters.cashierId = actor.id;
+  }
+  return saleModel.findLineItemsHistory({ ...effectiveFilters, ...pagination });
 }
 
 export async function getSaleById(id, actor) {
@@ -106,6 +116,7 @@ export async function createSale(payload, actor, meta = {}) {
         method: a.method,
         amount: roundMoney(a.amount),
         customer_id: a.customer_id ? Number(a.customer_id) : null,
+        borrow_id: a.borrow_id ? String(a.borrow_id).trim().toUpperCase() : null,
         reference_code: a.reference_code ? String(a.reference_code).trim() : null,
         due_date: a.due_date || payload.due_date || null,
         notes: a.notes || null,
@@ -118,6 +129,7 @@ export async function createSale(payload, actor, meta = {}) {
           method: paymentMode,
           amount: grandTotal,
           customer_id: payload.customer_id ? Number(payload.customer_id) : null,
+          borrow_id: payload.borrow_id ? String(payload.borrow_id).trim().toUpperCase() : null,
           reference_code: payload.reference_code ? String(payload.reference_code).trim() : null,
           due_date: payload.due_date || null,
           notes: null,
@@ -146,21 +158,26 @@ export async function createSale(payload, actor, meta = {}) {
       );
     }
 
-    // Validate customers exist for every BORROW allocation
+    // Validate Owner-issued Borrow IDs for every BORROW allocation (Feature #6)
+    let resolvedCustomerName = payload.customer_name ? String(payload.customer_name).trim() : null;
     for (const alloc of allocations) {
       if (alloc.method === 'BORROW') {
-        if (!alloc.customer_id) {
-          throw badRequest(
-            'customer_id is required for every BORROW payment allocation',
-            null,
-            'CUSTOMER_REQUIRED_FOR_BORROW'
-          );
-        }
-        const customer = await customerModel.findById(alloc.customer_id, connection);
-        if (!customer || !customer.is_active) {
-          throw badRequest(`Customer ID ${alloc.customer_id} not found or inactive`, null, 'INVALID_CUSTOMER');
+        const borrowRecord = await validateBorrowIdCode(alloc.borrow_id, connection);
+        alloc.customer_id = borrowRecord.customer_id;
+        alloc.customer_borrow_id_id = borrowRecord.id;
+        alloc.issued_borrow_code = borrowRecord.borrow_id;
+        if (!resolvedCustomerName) {
+          resolvedCustomerName = borrowRecord.customer_name;
         }
       }
+    }
+
+    if (!resolvedCustomerName && payload.customer_id) {
+      const cust = await customerModel.findById(Number(payload.customer_id), connection);
+      if (cust) resolvedCustomerName = cust.full_name;
+    }
+    if (!resolvedCustomerName) {
+      resolvedCustomerName = 'Walk-in Customer';
     }
 
     // 5. Create sale record
@@ -169,6 +186,7 @@ export async function createSale(payload, actor, meta = {}) {
       {
         receipt_number: receiptNumber,
         cashier_id: actor.id,
+        customer_name: resolvedCustomerName,
         subtotal: grandTotal,
         total_amount: grandTotal,
         payment_mode: paymentMode,
@@ -201,7 +219,7 @@ export async function createSale(payload, actor, meta = {}) {
           method: alloc.method,
           amount: alloc.amount,
           customer_id: alloc.customer_id,
-          reference_code: alloc.reference_code,
+          reference_code: alloc.issued_borrow_code || alloc.reference_code,
           notes: alloc.notes,
         },
         connection
@@ -210,13 +228,15 @@ export async function createSale(payload, actor, meta = {}) {
       if (alloc.method === 'BORROW') {
         await debtModel.create(
           {
-            borrow_id: generateBorrowId(),
+            borrow_id: generateDebtCode(),
             customer_id: alloc.customer_id,
             sale_id: saleId,
             payment_allocation_id: allocationId,
+            customer_borrow_id_id: alloc.customer_borrow_id_id,
+            issued_borrow_code: alloc.issued_borrow_code,
             principal_amount: alloc.amount,
             due_date: alloc.due_date || null,
-            notes: alloc.notes || `Credit from sale ${receiptNumber}`,
+            notes: alloc.notes || `Credit from sale ${receiptNumber} (Borrow ID: ${alloc.issued_borrow_code})`,
             created_by: actor.id,
           },
           connection
@@ -251,13 +271,37 @@ export async function createSale(payload, actor, meta = {}) {
       await checkAndNotifyLowStock(updatedProduct, connection);
     }
 
-    // 9. Notify Owner of completed sale
+    // 9. Create Delivery Request for Supplier Manager (Feature #9) & notify
+    const delivery = await deliveryModel.create(
+      {
+        delivery_code: generateDeliveryCode(),
+        sale_id: saleId,
+        receipt_number: receiptNumber,
+        customer_name: resolvedCustomerName,
+        cashier_id: actor.id,
+      },
+      connection
+    );
+
+    await createNotification(
+      {
+        target_role: ROLES.SUPPLIER_MANAGER,
+        type: 'DELIVERY_REQUEST',
+        title: `Order for ${resolvedCustomerName} (${receiptNumber})`,
+        message: `${actor.full_name} completed a sale with ${saleItems.length} item(s). Please prepare and confirm delivery.`,
+        reference_type: 'delivery_request',
+        reference_id: delivery.id,
+      },
+      connection
+    );
+
+    // 10. Notify Owner of completed sale
     await createNotification(
       {
         target_role: ROLES.OWNER,
         type: 'SALE_COMPLETED',
         title: `Sale Completed: ${receiptNumber}`,
-        message: `${actor.full_name} completed a ${paymentMode} sale totaling ${grandTotal.toFixed(2)} ETB.`,
+        message: `${actor.full_name} completed a ${paymentMode} sale for ${resolvedCustomerName} totaling ${grandTotal.toFixed(2)} ETB.`,
         reference_type: 'sale',
         reference_id: saleId,
       },
@@ -357,6 +401,9 @@ export async function cancelSale(id, payload, actor, meta = {}) {
         await debtModel.markCancelled(debt.id, connection);
       }
     }
+
+    // Cancel active Delivery Request (Feature #9)
+    await deliveryModel.cancelBySaleId(id, connection);
 
     // Mark sale CANCELLED
     const cancelledSale = await saleModel.markCancelled(
