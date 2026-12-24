@@ -1,30 +1,65 @@
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import dotenv from 'dotenv';
 import mysql from 'mysql2/promise';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-dotenv.config({ path: path.resolve(__dirname, '../.env') });
+import config from './env.js';
 
 /**
  * MySQL connection pool configured from environment variables.
  */
-const pool = mysql.createPool({
-  host: process.env.DB_HOST || 'localhost',
-  port: Number(process.env.DB_PORT) || 3306,
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD || '',
-  database: process.env.DB_NAME || 'suqflow',
+let pool = mysql.createPool({
+  host: config.db.host,
+  port: config.db.port,
+  user: config.db.user,
+  password: config.db.password,
+  database: config.db.database,
   waitForConnections: true,
-  connectionLimit: 10,
+  connectionLimit: config.db.connectionLimit,
   queueLimit: 0,
+  decimalNumbers: true,
+  timezone: 'Z',
 });
 
 /**
+ * Returns the active database pool.
+ */
+export function getPool() {
+  return pool;
+}
+
+/**
+ * Replaces the active pool (primarily used in automated tests).
+ */
+export function setPool(customPool) {
+  pool = customPool;
+}
+
+/**
+ * Executes a parameterized query against the pool or an existing connection.
+ */
+export async function query(sql, params = [], connection = null) {
+  const executor = connection || pool;
+  const [rows] = await executor.query(sql, params);
+  return rows;
+}
+
+/**
+ * Runs a callback inside a MySQL transaction.
+ */
+export async function withTransaction(callback) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const result = await callback(connection);
+    await connection.commit();
+    return result;
+  } catch (err) {
+    await connection.rollback();
+    throw err;
+  } finally {
+    connection.release();
+  }
+}
+
+/**
  * Verifies database connectivity by acquiring and releasing a connection.
- * @returns {Promise<void>}
  */
 export async function testConnection() {
   const connection = await pool.getConnection();
@@ -32,6 +67,12 @@ export async function testConnection() {
     await connection.ping();
   } finally {
     connection.release();
+  }
+}
+
+export async function closePool() {
+  if (pool && typeof pool.end === 'function') {
+    await pool.end();
   }
 }
 

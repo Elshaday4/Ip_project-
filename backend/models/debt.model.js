@@ -1,0 +1,144 @@
+import { query } from '../config/db.js';
+
+export async function create(data, connection = null) {
+  const result = await query(
+    `INSERT INTO debts (
+      customer_id, sale_id, principal_amount, amount_paid,
+      remaining_balance, status, due_date, notes, created_by
+    ) VALUES (?, ?, ?, 0, ?, 'open', ?, ?, ?)`,
+    [
+      data.customer_id,
+      data.sale_id || null,
+      data.principal_amount,
+      data.principal_amount,
+      data.due_date || null,
+      data.notes || null,
+      data.created_by,
+    ],
+    connection
+  );
+  return findById(result.insertId, connection);
+}
+
+export async function findById(id, connection = null) {
+  const rows = await query(
+    `SELECT d.*, c.full_name AS customer_name, c.phone AS customer_phone,
+            s.receipt_number, u.full_name AS created_by_name
+     FROM debts d
+     JOIN customers c ON c.id = d.customer_id
+     LEFT JOIN sales s ON s.id = d.sale_id
+     JOIN users u ON u.id = d.created_by
+     WHERE d.id = ?`,
+    [id],
+    connection
+  );
+  if (!rows[0]) return null;
+  const payments = await query(
+    `SELECT dp.*, u.full_name AS received_by_name
+     FROM debt_payments dp
+     JOIN users u ON u.id = dp.received_by
+     WHERE dp.debt_id = ?
+     ORDER BY dp.created_at DESC, dp.id DESC`,
+    [id],
+    connection
+  );
+  return { ...rows[0], payments };
+}
+
+export async function findByIdForUpdate(id, connection) {
+  const rows = await query('SELECT * FROM debts WHERE id = ? FOR UPDATE', [id], connection);
+  return rows[0] || null;
+}
+
+export async function findBySaleId(saleId, connection = null) {
+  const rows = await query('SELECT * FROM debts WHERE sale_id = ?', [saleId], connection);
+  return rows[0] || null;
+}
+
+export async function findAll(
+  { customerId, status, overdue, startDate, endDate, limit = 20, offset = 0 } = {},
+  connection = null
+) {
+  const where = [];
+  const params = [];
+
+  if (customerId) {
+    where.push('d.customer_id = ?');
+    params.push(Number(customerId));
+  }
+  if (status) {
+    where.push('d.status = ?');
+    params.push(status);
+  }
+  if (overdue === true || overdue === 'true' || overdue === '1') {
+    where.push("d.status IN ('open', 'partial') AND d.due_date IS NOT NULL AND d.due_date < CURDATE()");
+  }
+  if (startDate) {
+    where.push('DATE(d.created_at) >= ?');
+    params.push(startDate);
+  }
+  if (endDate) {
+    where.push('DATE(d.created_at) <= ?');
+    params.push(endDate);
+  }
+
+  const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const countRows = await query(
+    `SELECT COUNT(*) AS total FROM debts d ${whereClause}`,
+    params,
+    connection
+  );
+  const rows = await query(
+    `SELECT d.*, c.full_name AS customer_name, c.phone AS customer_phone,
+            s.receipt_number, u.full_name AS created_by_name
+     FROM debts d
+     JOIN customers c ON c.id = d.customer_id
+     LEFT JOIN sales s ON s.id = d.sale_id
+     JOIN users u ON u.id = d.created_by
+     ${whereClause}
+     ORDER BY d.created_at DESC, d.id DESC
+     LIMIT ? OFFSET ?`,
+    [...params, limit, offset],
+    connection
+  );
+
+  return { rows, total: Number(countRows[0]?.total || 0) };
+}
+
+export async function createPayment(data, connection = null) {
+  const result = await query(
+    `INSERT INTO debt_payments (
+      debt_id, customer_id, amount, payment_method, reference_code, notes, received_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      data.debt_id,
+      data.customer_id,
+      data.amount,
+      data.payment_method,
+      data.reference_code || null,
+      data.notes || null,
+      data.received_by,
+    ],
+    connection
+  );
+  const rows = await query('SELECT * FROM debt_payments WHERE id = ?', [result.insertId], connection);
+  return rows[0] || null;
+}
+
+export async function updateBalance(id, { amountPaid, remainingBalance, status }, connection = null) {
+  await query(
+    'UPDATE debts SET amount_paid = ?, remaining_balance = ?, status = ? WHERE id = ?',
+    [amountPaid, remainingBalance, status, id],
+    connection
+  );
+  return findById(id, connection);
+}
+
+export async function markCancelled(id, connection = null) {
+  await query(
+    "UPDATE debts SET status = 'cancelled', remaining_balance = 0 WHERE id = ?",
+    [id],
+    connection
+  );
+  return findById(id, connection);
+}

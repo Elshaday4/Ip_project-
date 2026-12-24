@@ -1,0 +1,14 @@
+import { Router } from 'express';
+import * as notificationController from '../controllers/notification.controller.js';
+import { authenticate } from '../middleware/auth.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+
+const router = Router();
+
+router.use(authenticate);
+
+router.get('/', asyncHandler(notificationController.list));
+router.patch('/read-all', asyncHandler(notificationController.markAllRead));
+router.patch('/:id/read', asyncHandler(notificationController.markRead));
+
+export default router;

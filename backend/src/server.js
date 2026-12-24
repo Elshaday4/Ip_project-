@@ -1,15 +1,33 @@
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import dotenv from 'dotenv';
+import config from '../config/env.js';
+import { closePool, testConnection } from '../config/db.js';
 import app from './app.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const PORT = config.port;
 
-dotenv.config({ path: path.resolve(__dirname, '../.env') });
+async function startServer() {
+  try {
+    await testConnection();
+    console.log('MySQL database connection established.');
+  } catch (err) {
+    console.warn(
+      `Warning: Could not connect to MySQL on startup (${err.message}). Server will still start.`
+    );
+  }
 
-const PORT = Number(process.env.PORT) || 3000;
+  const server = app.listen(PORT, () => {
+    console.log(`SuqFlow server running on http://localhost:${PORT}`);
+  });
 
-app.listen(PORT, () => {
-  console.log(`SuqFlow server running on http://localhost:${PORT}`);
-});
+  const shutdown = async (signal) => {
+    console.log(`${signal} received. Closing SuqFlow server...`);
+    server.close(async () => {
+      await closePool();
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+startServer();
