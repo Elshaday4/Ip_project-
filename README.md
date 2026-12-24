@@ -12,7 +12,7 @@ Small Business Inventory and Sales Management System for Ethiopian local shops.
 
 ```text
 SuqFlow/
-├── client/
+├── frontend/
 │   ├── index.html          # Public entry page
 │   ├── assets/
 │   │   ├── images/
@@ -40,7 +40,7 @@ SuqFlow/
 │   │   ├── supplier-manager/
 │   │   └── services/
 │   └── README.md
-├── server/
+├── backend/
 │   ├── src/
 │   │   ├── app.js          # Express application setup
 │   │   └── server.js       # HTTP server entry point
@@ -55,7 +55,7 @@ SuqFlow/
 │   ├── utils/
 │   ├── tests/
 │   ├── .env.example        # Environment variable template
-│   ├── package.json        # Server package manifest (ES Modules)
+│   ├── package.json        # Backend package manifest (ES Modules)
 │   └── README.md
 ├── database/
 │   ├── schema.sql          # MySQL database schema
@@ -70,7 +70,7 @@ SuqFlow/
 
 ## Setup
 
-1. Copy `server/.env.example` to `server/.env` and fill in your local MySQL credentials.
+1. Copy `backend/.env.example` to `backend/.env` and fill in your local MySQL credentials.
 2. Install dependencies:
    ```bash
    npm install
@@ -84,4 +84,4 @@ SuqFlow/
 
 ## Current Status
 
-This repository has been restructured into the target `client/` and `server/` layout while preserving all existing code and history. Planned items not yet present in this repository (not created as empty placeholders) include role pages, `client/login.html`, `client/css/responsive.css`, `database/seed.sql`, `docs/*.md`, and `design/stitch_suqflow_management_system_ui_ux.zip`.
+This repository is organized into `frontend/`, `backend/`, and `database/` while preserving all existing code and history. Planned items not yet present in this repository (not created as empty placeholders) include role pages, `frontend/login.html`, `frontend/css/responsive.css`, `database/seed.sql`, `docs/*.md`, and `design/stitch_suqflow_management_system_ui_ux.zip`.

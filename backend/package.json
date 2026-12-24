@@ -1,5 +1,5 @@
 {
-  "name": "suqflow-server",
+  "name": "suqflow-backend",
   "version": "1.0.0",
   "description": "SuqFlow (ሱቅፍሎው) — Express API and MySQL Backend",
   "type": "module",

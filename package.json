@@ -5,13 +5,13 @@
   "type": "module",
   "private": true,
   "workspaces": [
-    "server"
+    "backend"
   ],
-  "main": "server/src/server.js",
+  "main": "backend/src/server.js",
   "scripts": {
-    "start": "npm --workspace=server start",
-    "dev": "npm --workspace=server run dev",
-    "test": "npm --workspace=server test"
+    "start": "npm --workspace=backend start",
+    "dev": "npm --workspace=backend run dev",
+    "test": "npm --workspace=backend test"
   },
   "keywords": [
     "suqflow",

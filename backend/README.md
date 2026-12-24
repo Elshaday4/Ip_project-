@@ -1,10 +1,10 @@
-# SuqFlow Server
+# SuqFlow Backend
 
 Backend API service for **SuqFlow (ሱቅፍሎው)** built with Node.js (ES Modules), Express.js, and MySQL.
 
 ## Structure
 
-- `src/app.js` — Express application configuration and static hosting for `../client`
+- `src/app.js` — Express application configuration and static hosting for `../frontend`
 - `src/server.js` — HTTP server entry point
 - `config/` — Database connection pool (`db.js`) and environment configuration
 - `routes/` — Express route definitions
@@ -20,7 +20,7 @@ Backend API service for **SuqFlow (ሱቅፍሎው)** built with Node.js (ES Mod
 ## Setup
 
 1. Copy `.env.example` to `.env` and set your local MySQL credentials.
-2. Install dependencies from the repository root (`npm install`) or inside `server/` (`npm install`).
+2. Install dependencies from the repository root (`npm install`) or inside `backend/` (`npm install`).
 3. Start the server:
    ```bash
    npm run dev

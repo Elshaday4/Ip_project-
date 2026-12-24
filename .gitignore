@@ -1,6 +1,6 @@
 # Environment variables and credentials
 .env
-server/.env
+backend/.env
 .env.local
 .env.*.local
 *.pem
@@ -9,7 +9,7 @@ credentials*.json
 
 # Dependencies
 node_modules/
-server/node_modules/
+backend/node_modules/
 
 # Logs
 logs/

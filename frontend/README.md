@@ -1,4 +1,4 @@
-# SuqFlow Client
+# SuqFlow Frontend
 
 Frontend web application for **SuqFlow (ሱቅፍሎው)** built with HTML, CSS, and Vanilla JavaScript.
 
@@ -12,4 +12,4 @@ Frontend web application for **SuqFlow (ሱቅፍሎው)** built with HTML, CSS,
 
 ## Serving Locally
 
-The Express server in `../server` serves this directory as static files at `http://localhost:3000`.
+The Express backend in `../backend` serves this directory as static files at `http://localhost:3000`.
