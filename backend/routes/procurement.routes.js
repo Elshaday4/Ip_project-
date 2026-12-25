@@ -24,6 +24,7 @@ router.post(
     body('selling_price').optional().isFloat({ min: 0 }),
     body('reorder_level').optional().isFloat({ min: 0 }),
     body('supplier_id').optional({ nullable: true }).isInt({ min: 1 }),
+    body('supplier_name').optional({ nullable: true }).isString().trim(),
     body('quantity').isFloat({ gt: 0 }).withMessage('quantity must be greater than zero'),
     body('purchase_cost').isFloat({ min: 0 }).withMessage('purchase_cost must be non-negative'),
     body('transport_expense').optional().isFloat({ min: 0 }),
@@ -39,6 +40,8 @@ router.put(
   '/:id',
   authorize(ROLES.OWNER),
   [
+    body('supplier_id').optional({ nullable: true }).isInt({ min: 1 }),
+    body('supplier_name').optional({ nullable: true }).isString().trim(),
     body('quantity').optional().isFloat({ gt: 0 }),
     body('purchase_cost').optional().isFloat({ min: 0 }),
     body('transport_expense').optional().isFloat({ min: 0 }),

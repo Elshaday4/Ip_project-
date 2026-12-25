@@ -37,9 +37,7 @@ async function navigate(view) {
     if (view === 'overview') await renderOverview();
     else if (view === 'procurements') await renderProcurements();
     else if (view === 'deliveries') await renderDeliveries();
-    else if (view === 'product-in') await renderProductIn();
     else if (view === 'product-out') await renderProductOut();
-    else if (view === 'suppliers') await renderSuppliers();
     else if (view === 'movements') await renderMovements();
     else if (view === 'requests') await renderRequests();
     else if (view === 'alerts') await renderAlerts();
@@ -78,7 +76,7 @@ async function renderOverview() {
     </div>
 
     <div class="card">
-      <div class="card-header"><h2 class="card-title">Recent Product IN &amp; OUT Movements</h2></div>
+      <div class="card-header"><h2 class="card-title">Recent Stock History</h2></div>
       <div class="table-wrap">
         <table class="data-table">
           <thead><tr><th>Date</th><th>Type</th><th>Product</th><th>Reason / Supplier</th><th class="text-right">Quantity</th></tr></thead>
@@ -219,8 +217,8 @@ async function renderProductOut() {
     <div class="card" style="max-width:720px">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Record Product OUT</h2>
-          <p class="card-subtitle">Deduct damaged, expired, or removed stock with a mandatory reason.</p>
+          <h2 class="card-title">Stock Out (Damaged / Expired)</h2>
+          <p class="card-subtitle">Remove broken, expired, or lost items and write the reason.</p>
         </div>
       </div>
       <form id="pout-form">
@@ -239,7 +237,7 @@ async function renderProductOut() {
           <div class="form-group"><label class="form-label">Date</label><input name="movement_date" type="date" class="form-control" value="${new Date().toISOString().slice(0, 10)}" /></div>
         </div>
         <div class="form-group"><label class="form-label">Damage or Expiry Details</label><textarea name="damage_or_expiry_details" class="form-control" rows="2"></textarea></div>
-        <button type="submit" class="btn btn-danger" id="pout-submit">Record Product OUT</button>
+        <button type="submit" class="btn btn-danger" id="pout-submit">Save Stock Out</button>
       </form>
     </div>
   `;
@@ -354,7 +352,7 @@ async function renderMovements(state = { page: 1, movementType: '' }) {
   viewEl.innerHTML = `
     <div class="card">
       <div class="toolbar">
-        <h2 class="card-title">Stock Movement History</h2>
+        <h2 class="card-title">Stock History</h2>
         <select id="mv-type" class="form-control" style="width:200px">
           <option value="">All Types</option>
           <option value="PRODUCT_IN" ${state.movementType === 'PRODUCT_IN' ? 'selected' : ''}>Product IN</option>
@@ -473,7 +471,7 @@ async function renderAlerts() {
   `;
 }
 
-// 8. OWNER PROCUREMENT REQUESTS (Confirm Product IN / Report Mismatch)
+// 8. OWNER BUY REQUESTS (Confirm Stock In / Report Problem)
 async function renderProcurements(state = { page: 1, status: '' }) {
   const res = await api.listProcurements({ page: state.page, limit: 20, status: state.status });
   const rows = res.data || [];
@@ -481,23 +479,23 @@ async function renderProcurements(state = { page: 1, status: '' }) {
   viewEl.innerHTML = `
     <div class="card">
       <div class="toolbar">
-        <h2 class="card-title">Owner Purchase / Procurement Requests</h2>
+        <h2 class="card-title">Buy Requests from Owner</h2>
         <select id="sm-prc-status" class="form-control" style="width:180px">
           <option value="">All Statuses</option>
-          <option value="PENDING" ${state.status === 'PENDING' ? 'selected' : ''}>Pending</option>
-          <option value="MISMATCH" ${state.status === 'MISMATCH' ? 'selected' : ''}>Mismatch</option>
-          <option value="CONFIRMED" ${state.status === 'CONFIRMED' ? 'selected' : ''}>Confirmed</option>
+          <option value="PENDING" ${state.status === 'PENDING' ? 'selected' : ''}>Waiting</option>
+          <option value="MISMATCH" ${state.status === 'MISMATCH' ? 'selected' : ''}>Problem</option>
+          <option value="CONFIRMED" ${state.status === 'CONFIRMED' ? 'selected' : ''}>Added to Stock</option>
         </select>
       </div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>Code</th><th>Product</th><th>Supplier</th><th class="text-right">Qty</th><th class="text-right">Total Cost</th><th>Date</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+          <thead><tr><th>Code</th><th>Item</th><th>Supplier</th><th class="text-right">Qty</th><th class="text-right">Total Cost</th><th>Date</th><th>Status</th><th class="text-right">Action</th></tr></thead>
           <tbody>
             ${
               rows.length
                 ? rows.map((r) => `<tr>
                     <td class="mono font-semibold">${escapeHtml(r.request_code)}</td>
-                    <td><strong>${escapeHtml(r.product_name)}</strong>${r.product_sku ? `<div class="mono text-sm text-muted">${escapeHtml(r.product_sku)}</div>` : '<div class="text-sm text-warning">New Product</div>'}${r.mismatch_reason ? `<div class="text-sm text-error">Mismatch: ${escapeHtml(r.mismatch_reason)}</div>` : ''}</td>
+                    <td><strong>${escapeHtml(r.product_name)}</strong>${r.product_sku ? `<div class="mono text-sm text-muted">${escapeHtml(r.product_sku)}</div>` : '<div class="text-sm text-warning">New Item</div>'}${r.mismatch_reason ? `<div class="text-sm text-error">Problem: ${escapeHtml(r.mismatch_reason)}</div>` : ''}</td>
                     <td>${escapeHtml(r.supplier_name || '—')}</td>
                     <td class="text-right mono">${r.quantity} ${escapeHtml(r.unit)}</td>
                     <td class="text-right mono">${formatETB(r.total_acquisition_cost)}</td>
@@ -506,13 +504,13 @@ async function renderProcurements(state = { page: 1, status: '' }) {
                     <td class="text-right">
                       ${
                         r.status === 'PENDING' || r.status === 'MISMATCH'
-                          ? `<button type="button" class="btn btn-primary btn-sm" data-confirm-prc="${r.id}">Confirm Product IN</button>
-                             <button type="button" class="btn btn-danger btn-sm" data-mismatch-prc="${r.id}">Mismatch</button>`
+                          ? `<button type="button" class="btn btn-primary btn-sm" data-confirm-prc="${r.id}">Confirm Stock In</button>
+                             <button type="button" class="btn btn-danger btn-sm" data-mismatch-prc="${r.id}">Problem</button>`
                           : '—'
                       }
                     </td>
                   </tr>`).join('')
-                : `<tr><td colspan="8" class="empty-state">No procurement requests yet.</td></tr>`
+                : `<tr><td colspan="8" class="empty-state">No buy requests yet.</td></tr>`
             }
           </tbody>
         </table>
@@ -529,7 +527,7 @@ async function renderProcurements(state = { page: 1, status: '' }) {
       btn.disabled = true;
       try {
         await api.confirmProcurement(Number(btn.dataset.confirmPrc));
-        showToast('Product IN confirmed and inventory updated');
+        showToast('Stock added successfully');
         refreshNotificationBadge();
         renderProcurements(state);
       } catch (err) {
@@ -543,17 +541,17 @@ async function renderProcurements(state = { page: 1, status: '' }) {
     btn.addEventListener('click', () => {
       const id = Number(btn.dataset.mismatchPrc);
       openModal({
-        title: 'Report Procurement Mismatch',
-        bodyHtml: `<p class="text-sm text-muted mb-3">Stock will NOT be updated. The Owner will be notified to review or correct this request.</p>
-          <div class="form-group"><label class="form-label">Mismatch Reason *</label><textarea id="sm-mismatch-reason" class="form-control" rows="3" placeholder="e.g. Received 8 instead of 10, wrong brand..."></textarea></div>`,
-        footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Cancel</button><button type="button" class="btn btn-danger" id="do-mismatch">Send Mismatch Alert</button>`,
+        title: 'Report a Problem',
+        bodyHtml: `<p class="text-sm text-muted mb-3">Stock will NOT be added. The Owner will be told about this problem.</p>
+          <div class="form-group"><label class="form-label">What is wrong? *</label><textarea id="sm-mismatch-reason" class="form-control" rows="3" placeholder="e.g. Got 8 instead of 10, wrong item..."></textarea></div>`,
+        footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Cancel</button><button type="button" class="btn btn-danger" id="do-mismatch">Send to Owner</button>`,
         onMount(overlay, close) {
           overlay.querySelector('#do-mismatch').addEventListener('click', async () => {
             const reason = overlay.querySelector('#sm-mismatch-reason').value.trim();
-            if (!reason) return showToast('Mismatch reason is required', 'warning');
+            if (!reason) return showToast('Please write what is wrong', 'warning');
             try {
               await api.reportProcurementMismatch(id, reason);
-              showToast('Mismatch reported to Owner');
+              showToast('Problem sent to Owner');
               close();
               renderProcurements(state);
             } catch (err) {
@@ -566,20 +564,18 @@ async function renderProcurements(state = { page: 1, status: '' }) {
   });
 }
 
-// 9. CUSTOMER DELIVERY REQUESTS (From Cashier Sales)
+// 9. SOLD ORDERS (Simple 1-click confirmation that customer received items sent by Cashier)
 async function renderDeliveries(state = { page: 1, status: '' }) {
   const res = await api.listDeliveries({ page: state.page, limit: 20, status: state.status });
   const rows = res.data || [];
 
   viewEl.innerHTML = `
     <div class="toolbar">
-      <h2 class="card-title">Customer Order Deliveries</h2>
+      <h2 class="card-title">Sold Orders — Customer Handover</h2>
       <select id="sm-dlv-status" class="form-control" style="width:200px">
-        <option value="">All Statuses</option>
-        <option value="PENDING" ${state.status === 'PENDING' ? 'selected' : ''}>Pending</option>
-        <option value="PREPARING" ${state.status === 'PREPARING' ? 'selected' : ''}>Preparing</option>
-        <option value="READY_FOR_CUSTOMER" ${state.status === 'READY_FOR_CUSTOMER' ? 'selected' : ''}>Ready for Customer</option>
-        <option value="DELIVERED" ${state.status === 'DELIVERED' ? 'selected' : ''}>Delivered</option>
+        <option value="">All Orders</option>
+        <option value="PENDING" ${state.status === 'PENDING' ? 'selected' : ''}>Waiting</option>
+        <option value="DELIVERED" ${state.status === 'DELIVERED' ? 'selected' : ''}>Customer Got Items</option>
         <option value="CANCELLED" ${state.status === 'CANCELLED' ? 'selected' : ''}>Cancelled</option>
       </select>
     </div>
@@ -592,22 +588,20 @@ async function renderDeliveries(state = { page: 1, status: '' }) {
               <div class="card">
                 <div class="flex justify-between items-center mb-2">
                   <h3 style="font-size:16px">${escapeHtml(d.customer_name)}</h3>
-                  ${statusBadge(d.status)}
+                  <span class="badge ${d.status === 'DELIVERED' ? 'badge-success' : d.status === 'CANCELLED' ? 'badge-danger' : 'badge-warning'}">${d.status === 'DELIVERED' ? 'CONFIRMED' : d.status === 'CANCELLED' ? 'CANCELLED' : 'WAITING'}</span>
                 </div>
-                <div class="mono text-sm text-muted mb-3">Tx: ${escapeHtml(d.receipt_number)} &bull; ${escapeHtml(d.delivery_code)}</div>
+                <div class="mono text-sm text-muted mb-3">Bill: ${escapeHtml(d.receipt_number)}</div>
                 <div class="mb-3">
                   ${(d.items || []).map((it) => `<div class="flex justify-between text-sm" style="padding:4px 0;border-bottom:1px solid var(--border)"><span>${escapeHtml(it.product_name)} <span class="mono text-muted">(${escapeHtml(it.product_sku || '')})</span></span><strong class="mono">&times; ${it.quantity}</strong></div>`).join('')}
                 </div>
                 <div class="flex gap-2 flex-wrap">
-                  ${d.status === 'PENDING' ? `<button type="button" class="btn btn-secondary btn-sm" data-dlv-id="${d.id}" data-dlv-st="PREPARING">Preparing</button>` : ''}
-                  ${d.status === 'PENDING' || d.status === 'PREPARING' ? `<button type="button" class="btn btn-secondary btn-sm" data-dlv-id="${d.id}" data-dlv-st="READY_FOR_CUSTOMER">Ready</button>` : ''}
-                  ${d.status !== 'DELIVERED' && d.status !== 'CANCELLED' ? `<button type="button" class="btn btn-primary btn-sm" data-dlv-id="${d.id}" data-dlv-st="DELIVERED">Confirm Delivery / Send to Customer</button>` : ''}
+                  ${d.status !== 'DELIVERED' && d.status !== 'CANCELLED' ? `<button type="button" class="btn btn-primary btn-sm" data-dlv-id="${d.id}" data-dlv-st="DELIVERED">Confirm Customer Got Items</button>` : ''}
                 </div>
               </div>`
               )
               .join('')}
           </div>`
-        : `<div class="card"><div class="empty-state"><p>No delivery requests found.</p></div></div>`
+        : `<div class="card"><div class="empty-state"><p>No sold orders waiting right now.</p></div></div>`
     }
     ${renderPaginationHtml(res.meta)}
   `;
@@ -618,8 +612,8 @@ async function renderDeliveries(state = { page: 1, status: '' }) {
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       try {
-        await api.updateDeliveryStatus(Number(btn.dataset.dlvId), { status: btn.dataset.dlvSt });
-        showToast(`Order marked ${btn.dataset.dlvSt.replace(/_/g, ' ')}`);
+        await api.updateDeliveryStatus(Number(btn.dataset.dlvId), { status: 'DELIVERED' });
+        showToast('Confirmed: customer received the items');
         renderDeliveries(state);
       } catch (err) {
         showToast(err.message, 'error');
@@ -639,13 +633,13 @@ async function renderClosing() {
     <div class="card mb-4">
       <div class="toolbar" style="margin-bottom:0">
         <div>
-          <h2 class="card-title">Daily Inventory Closing — ${escapeHtml(closing_date)}</h2>
-          <p class="card-subtitle">${already_submitted ? `Already submitted as ${escapeHtml(existing_submission.closing_code)}` : 'Review today’s stock movements, procurements, and fulfilled requests.'}</p>
+          <h2 class="card-title">Daily Report — ${escapeHtml(closing_date)}</h2>
+          <p class="card-subtitle">${already_submitted ? `Already sent as ${escapeHtml(existing_submission.closing_code)}` : 'Check today’s stock actions and send them to the Owner.'}</p>
         </div>
         ${
           already_submitted
             ? `<button type="button" class="btn btn-secondary" id="btn-sm-dl-closing">Download CSV</button>`
-            : `<button type="button" class="btn btn-primary" id="btn-sm-submit-closing">Submit to Owner</button>`
+            : `<button type="button" class="btn btn-primary" id="btn-sm-submit-closing">Send to Owner</button>`
         }
       </div>
     </div>

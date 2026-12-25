@@ -71,6 +71,9 @@
   font-size: 13px;
   color: #ffffff;
   background: transparent;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
   transition: background 120ms ease-out, color 120ms ease-out;
 }
 
@@ -525,4 +528,80 @@ html.dark .hero-launch-btn {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+/* Mockup-inspired About Modal */
+.home-about-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 1000;
+}
+.home-about-overlay.hidden { display: none; }
+.home-about-card {
+  width: 100%;
+  max-width: 640px;
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.home-about-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.home-about-head h2 {
+  font-size: 22px;
+  margin-bottom: 2px;
+}
+.home-about-head p {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.home-about-text {
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.home-about-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.home-about-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.home-about-item strong {
+  color: var(--text);
+  font-size: 13.5px;
+}
+.home-about-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+@media (max-width: 640px) {
+  .home-about-grid { grid-template-columns: 1fr; }
 }

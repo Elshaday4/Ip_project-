@@ -17,20 +17,19 @@ import {
 initTheme();
 
 const VIEW_TITLES = {
-  overview: 'Business Overview',
-  users: 'User Management',
-  products: 'Products',
-  procurements: 'Product Procurement',
-  inventory: 'Inventory Monitoring',
+  overview: 'Home',
+  users: 'Staff',
+  products: 'Available Items',
+  procurements: 'Buy Stock',
   customers: 'Customers',
-  'borrow-ids': 'Borrow ID Management',
-  sales: 'Sales History',
-  debts: 'Debt Management',
+  'borrow-ids': 'Credit IDs',
+  sales: 'Sales List',
+  debts: 'Debts',
   expenses: 'Expenses',
-  requests: 'Product Requests',
-  closings: 'Daily Closing Reports',
-  reports: 'Business Reports',
-  audit: 'Audit Logs',
+  requests: 'Cashier Requests',
+  closings: 'Daily Reports',
+  reports: 'Profit Reports',
+  audit: 'Activity Log',
 };
 
 let currentUser = null;
@@ -98,7 +97,6 @@ async function navigate(view) {
     else if (view === 'users') await renderUsers();
     else if (view === 'products') await renderProducts();
     else if (view === 'procurements') await renderProcurements();
-    else if (view === 'inventory') await renderInventory();
     else if (view === 'customers') await renderCustomers();
     else if (view === 'borrow-ids') await renderBorrowIds();
     else if (view === 'sales') await renderSales();
@@ -426,35 +424,33 @@ function openUserModal(user, onSaved) {
 }
 
 // ------------------------------------------------------------------
-// 3. PRODUCTS
+// 3. AVAILABLE ITEMS (Owner sees available items list only)
 // ------------------------------------------------------------------
-async function renderProducts(state = { page: 1, search: '', category: '', lowStock: false }) {
+async function renderProducts(state = { page: 1, search: '', category: '' }) {
   const res = await api.listProducts({
     page: state.page,
-    limit: 15,
+    limit: 50,
+    is_active: 'true',
     search: state.search,
     category: state.category,
-    low_stock: state.lowStock ? 'true' : '',
   });
-  const products = res.data || [];
+  // Only show items that are currently available (in stock)
+  const products = (res.data || []).filter((p) => p.is_active && Number(p.stock_quantity) > 0);
 
   viewEl.innerHTML = `
     <div class="card">
       <div class="toolbar">
         <div class="toolbar-filters">
-          <input id="prod-search" class="form-control" style="width:220px" placeholder="Search name, SKU, barcode..." value="${escapeHtml(state.search)}" />
-          <input id="prod-cat" class="form-control" style="width:160px" placeholder="Category..." value="${escapeHtml(state.category)}" />
-          <label class="flex items-center gap-2 text-sm" style="cursor:pointer">
-            <input type="checkbox" id="prod-low" ${state.lowStock ? 'checked' : ''} /> Low stock only
-          </label>
+          <input id="prod-search" class="form-control" style="width:240px" placeholder="Search item name or ID..." value="${escapeHtml(state.search)}" />
+          <input id="prod-cat" class="form-control" style="width:170px" placeholder="Category..." value="${escapeHtml(state.category)}" />
         </div>
-        <button type="button" class="btn btn-primary" id="btn-add-product">
-          <span class="material-symbols-outlined">add</span>Add Product
+        <button type="button" class="btn btn-primary" id="btn-go-buy-stock">
+          <span class="material-symbols-outlined">add_shopping_cart</span>Buy New Stock
         </button>
       </div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>SKU</th><th>Name</th><th>Category</th><th class="text-right">Cost</th><th class="text-right">Price</th><th class="text-right">Stock</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+          <thead><tr><th>Item ID</th><th>Name</th><th>Category</th><th class="text-right">Buy Cost</th><th class="text-right">Sell Price</th><th class="text-right">Left in Stock</th><th class="text-right">Action</th></tr></thead>
           <tbody>
             ${
               products.length
@@ -468,44 +464,29 @@ async function renderProducts(state = { page: 1, search: '', category: '', lowSt
                       <td>${escapeHtml(p.category)}</td>
                       <td class="text-right mono tabular">${formatETB(p.cost_price)}</td>
                       <td class="text-right mono tabular">${formatETB(p.selling_price)}</td>
-                      <td class="text-right mono tabular ${isLow ? 'text-warning font-bold' : ''}">${p.stock_quantity} ${escapeHtml(p.unit)}</td>
-                      <td>${p.is_active ? (isLow ? '<span class="badge badge-warning">LOW STOCK</span>' : statusBadge('ACTIVE')) : statusBadge('INACTIVE')}</td>
+                      <td class="text-right mono tabular ${isLow ? 'text-warning font-bold' : 'text-success font-bold'}">${p.stock_quantity} ${escapeHtml(p.unit)}</td>
                       <td class="text-right">
-                        <button type="button" class="btn btn-secondary btn-sm" data-edit-prod="${p.id}">Edit</button>
-                        ${p.is_active ? `<button type="button" class="btn btn-danger btn-sm" data-del-prod="${p.id}">Deactivate</button>` : ''}
+                        <button type="button" class="btn btn-secondary btn-sm" data-edit-prod="${p.id}">Edit Price</button>
                       </td>
                     </tr>`;
                     })
                     .join('')
-                : `<tr><td colspan="8" class="empty-state">No products found.</td></tr>`
+                : `<tr><td colspan="7" class="empty-state">No available items in stock right now. Use Buy Stock to request new items.</td></tr>`
             }
           </tbody>
         </table>
       </div>
-      ${renderPaginationHtml(res.meta)}
     </div>
   `;
 
   document.getElementById('prod-search').addEventListener('change', (e) => renderProducts({ ...state, page: 1, search: e.target.value.trim() }));
   document.getElementById('prod-cat').addEventListener('change', (e) => renderProducts({ ...state, page: 1, category: e.target.value.trim() }));
-  document.getElementById('prod-low').addEventListener('change', (e) => renderProducts({ ...state, page: 1, lowStock: e.target.checked }));
-  viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderProducts({ ...state, page: Number(b.dataset.page) })));
-
-  document.getElementById('btn-add-product').addEventListener('click', () => openProductModal(null, () => renderProducts(state)));
+  document.getElementById('btn-go-buy-stock').addEventListener('click', () => {
+    document.querySelector('#owner-nav [data-view="procurements"]')?.click();
+  });
   viewEl.querySelectorAll('[data-edit-prod]').forEach((b) => {
     const product = products.find((p) => p.id === Number(b.dataset.editProd));
     b.addEventListener('click', () => openProductModal(product, () => renderProducts(state)));
-  });
-  viewEl.querySelectorAll('[data-del-prod]').forEach((b) => {
-    b.addEventListener('click', async () => {
-      try {
-        await api.deactivateProduct(Number(b.dataset.delProd));
-        showToast('Product deactivated');
-        renderProducts(state);
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    });
   });
 }
 
@@ -1215,38 +1196,36 @@ async function renderAuditLogs(state = { page: 1 }) {
 }
 
 // ------------------------------------------------------------------
-// 12. PRODUCT PROCUREMENT (Owner -> Supplier Manager)
+// 12. BUY STOCK / PURCHASE REQUESTS (Owner -> Store Keeper)
 // ------------------------------------------------------------------
 async function renderProcurements(state = { page: 1, status: '' }) {
-  const [res, prodRes, supRes] = await Promise.all([
+  const [res, prodRes] = await Promise.all([
     api.listProcurements({ page: state.page, limit: 15, status: state.status }),
     api.listProducts({ limit: 100 }),
-    api.listSuppliers({ limit: 100 }),
   ]);
   const rows = res.data || [];
   const products = prodRes.data || [];
-  const suppliers = supRes.data || [];
 
   viewEl.innerHTML = `
     <div class="card">
       <div class="toolbar">
         <select id="prc-status" class="form-control" style="width:180px">
           <option value="">All Statuses</option>
-          <option value="PENDING" ${state.status === 'PENDING' ? 'selected' : ''}>Pending</option>
-          <option value="MISMATCH" ${state.status === 'MISMATCH' ? 'selected' : ''}>Mismatch</option>
-          <option value="CONFIRMED" ${state.status === 'CONFIRMED' ? 'selected' : ''}>Confirmed</option>
+          <option value="PENDING" ${state.status === 'PENDING' ? 'selected' : ''}>Waiting</option>
+          <option value="MISMATCH" ${state.status === 'MISMATCH' ? 'selected' : ''}>Problem</option>
+          <option value="CONFIRMED" ${state.status === 'CONFIRMED' ? 'selected' : ''}>Added to Stock</option>
         </select>
-        <button type="button" class="btn btn-primary" id="btn-new-prc"><span class="material-symbols-outlined">add</span>New Purchase Request</button>
+        <button type="button" class="btn btn-primary" id="btn-new-prc"><span class="material-symbols-outlined">add</span>New Buy Request</button>
       </div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>Code</th><th>Product</th><th>Supplier</th><th class="text-right">Qty</th><th class="text-right">Total Cost</th><th>Date</th><th>Status</th><th>Mismatch / Notes</th><th class="text-right">Action</th></tr></thead>
+          <thead><tr><th>Code</th><th>Item</th><th>Supplier Name</th><th class="text-right">Qty</th><th class="text-right">Total Cost</th><th>Date</th><th>Status</th><th>Problem Note</th><th class="text-right">Action</th></tr></thead>
           <tbody>
             ${
               rows.length
                 ? rows.map((r) => `<tr>
                     <td class="mono font-semibold">${escapeHtml(r.request_code)}</td>
-                    <td><strong>${escapeHtml(r.product_name)}</strong>${r.product_sku ? `<div class="mono text-sm text-muted">${escapeHtml(r.product_sku)}</div>` : '<div class="text-sm text-warning">New Product</div>'}</td>
+                    <td><strong>${escapeHtml(r.product_name)}</strong>${r.product_sku ? `<div class="mono text-sm text-muted">${escapeHtml(r.product_sku)}</div>` : '<div class="text-sm text-warning">New Item</div>'}</td>
                     <td>${escapeHtml(r.supplier_name || '—')}</td>
                     <td class="text-right mono">${r.quantity} ${escapeHtml(r.unit)}</td>
                     <td class="text-right mono">${formatETB(r.total_acquisition_cost)}</td>
@@ -1254,10 +1233,10 @@ async function renderProcurements(state = { page: 1, status: '' }) {
                     <td>${statusBadge(r.status)}</td>
                     <td class="text-sm text-error">${escapeHtml(r.mismatch_reason || '—')}</td>
                     <td class="text-right">
-                      ${r.status === 'MISMATCH' || r.status === 'PENDING' ? `<button type="button" class="btn btn-secondary btn-sm" data-edit-prc="${r.id}">Edit / Resubmit</button>` : '—'}
+                      ${r.status === 'MISMATCH' || r.status === 'PENDING' ? `<button type="button" class="btn btn-secondary btn-sm" data-edit-prc="${r.id}">Edit &amp; Resend</button>` : '—'}
                     </td>
                   </tr>`).join('')
-                : `<tr><td colspan="9" class="empty-state">No procurement requests yet.</td></tr>`
+                : `<tr><td colspan="9" class="empty-state">No buy requests yet.</td></tr>`
             }
           </tbody>
         </table>
@@ -1269,17 +1248,17 @@ async function renderProcurements(state = { page: 1, status: '' }) {
   document.getElementById('prc-status').addEventListener('change', (e) => renderProcurements({ page: 1, status: e.target.value }));
   viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderProcurements({ ...state, page: Number(b.dataset.page) })));
 
-  document.getElementById('btn-new-prc').addEventListener('click', () => openProcurementModal(null, products, suppliers, () => renderProcurements(state)));
+  document.getElementById('btn-new-prc').addEventListener('click', () => openProcurementModal(null, products, () => renderProcurements(state)));
   viewEl.querySelectorAll('[data-edit-prc]').forEach((b) => {
     const rec = rows.find((r) => r.id === Number(b.dataset.editPrc));
-    b.addEventListener('click', () => openProcurementModal(rec, products, suppliers, () => renderProcurements(state)));
+    b.addEventListener('click', () => openProcurementModal(rec, products, () => renderProcurements(state)));
   });
 }
 
-function openProcurementModal(existing, products, suppliers, onSaved) {
+function openProcurementModal(existing, products, onSaved) {
   const isEdit = Boolean(existing);
   openModal({
-    title: isEdit ? `Edit & Resubmit — ${existing.request_code}` : 'New Purchase / Procurement Request',
+    title: isEdit ? `Edit & Resend — ${existing.request_code}` : 'New Buy Request',
     size: 'modal-lg',
     bodyHtml: `
       <form id="prc-form">
@@ -1287,26 +1266,26 @@ function openProcurementModal(existing, products, suppliers, onSaved) {
           isEdit
             ? ''
             : `<div class="form-group">
-                <label class="form-label">Select Existing Product (leave blank to procure a new product)</label>
+                <label class="form-label">Pick Existing Item (or leave blank for a new item)</label>
                 <select name="product_id" id="prc-product-select" class="form-control">
-                  <option value="">— Brand New Product —</option>
+                  <option value="">— New Item —</option>
                   ${products.map((p) => `<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.sku)})</option>`).join('')}
                 </select>
               </div>`
         }
         <div class="form-row">
-          <div class="form-group"><label class="form-label">Product Name *</label><input name="product_name" class="form-control" required value="${escapeHtml(existing?.product_name || '')}" /></div>
-          <div class="form-group"><label class="form-label">Supplier</label><select name="supplier_id" class="form-control"><option value="">Optional...</option>${suppliers.map((s) => `<option value="${s.id}" ${existing?.supplier_id === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}</select></div>
+          <div class="form-group"><label class="form-label">Item Name *</label><input name="product_name" class="form-control" required value="${escapeHtml(existing?.product_name || '')}" /></div>
+          <div class="form-group"><label class="form-label">Supplier Name</label><input name="supplier_name" class="form-control" placeholder="Type supplier name..." value="${escapeHtml(existing?.supplier_name || '')}" /></div>
         </div>
         <div class="form-row-3">
           <div class="form-group"><label class="form-label">Category</label><input name="category" class="form-control" value="${escapeHtml(existing?.category || 'General')}" /></div>
           <div class="form-group"><label class="form-label">Unit</label><input name="unit" class="form-control" value="${escapeHtml(existing?.unit || 'pcs')}" /></div>
-          <div class="form-group"><label class="form-label">Selling Price (new product)</label><input name="selling_price" type="number" step="0.01" min="0" class="form-control" value="${existing?.selling_price ?? 0}" /></div>
+          <div class="form-group"><label class="form-label">Sell Price (for new item)</label><input name="selling_price" type="number" step="0.01" min="0" class="form-control" value="${existing?.selling_price ?? 0}" /></div>
         </div>
         <div class="form-row-3">
-          <div class="form-group"><label class="form-label">Quantity *</label><input name="quantity" type="number" step="0.01" min="0.01" class="form-control" required value="${existing?.quantity ?? ''}" /></div>
-          <div class="form-group"><label class="form-label">Unit Purchase Cost *</label><input name="purchase_cost" type="number" step="0.01" min="0" class="form-control" required value="${existing?.purchase_cost ?? ''}" /></div>
-          <div class="form-group"><label class="form-label">Purchase Date</label><input name="purchase_date" type="date" class="form-control" value="${escapeHtml(existing?.purchase_date ? formatDate(existing.purchase_date) : new Date().toISOString().slice(0, 10))}" /></div>
+          <div class="form-group"><label class="form-label">How Many (Qty) *</label><input name="quantity" type="number" step="0.01" min="0.01" class="form-control" required value="${existing?.quantity ?? ''}" /></div>
+          <div class="form-group"><label class="form-label">Cost Per Item (ETB) *</label><input name="purchase_cost" type="number" step="0.01" min="0" class="form-control" required value="${existing?.purchase_cost ?? ''}" /></div>
+          <div class="form-group"><label class="form-label">Date</label><input name="purchase_date" type="date" class="form-control" value="${escapeHtml(existing?.purchase_date ? formatDate(existing.purchase_date) : new Date().toISOString().slice(0, 10))}" /></div>
         </div>
         <div class="form-row-3">
           <div class="form-group"><label class="form-label">Transport Cost</label><input name="transport_expense" type="number" step="0.01" min="0" class="form-control" value="${existing?.transport_expense ?? 0}" /></div>
@@ -1315,7 +1294,7 @@ function openProcurementModal(existing, products, suppliers, onSaved) {
         </div>
       </form>
     `,
-    footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" id="save-prc-btn">${isEdit ? 'Resubmit Request' : 'Send to Supplier Manager'}</button>`,
+    footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" id="save-prc-btn">${isEdit ? 'Resend to Store' : 'Send to Store Keeper'}</button>`,
     onMount(overlay, close) {
       const sel = overlay.querySelector('#prc-product-select');
       const form = overlay.querySelector('#prc-form');
@@ -1334,7 +1313,7 @@ function openProcurementModal(existing, products, suppliers, onSaved) {
         const fd = new FormData(form);
         const payload = {
           product_name: fd.get('product_name'),
-          supplier_id: fd.get('supplier_id') ? Number(fd.get('supplier_id')) : null,
+          supplier_name: fd.get('supplier_name') ? String(fd.get('supplier_name')).trim() : null,
           category: fd.get('category'),
           unit: fd.get('unit'),
           selling_price: Number(fd.get('selling_price') || 0),
@@ -1349,7 +1328,7 @@ function openProcurementModal(existing, products, suppliers, onSaved) {
         try {
           if (isEdit) await api.updateProcurement(existing.id, payload);
           else await api.createProcurement(payload);
-          showToast(isEdit ? 'Procurement resubmitted' : 'Procurement sent to Supplier Manager');
+          showToast(isEdit ? 'Buy request resent to Store Keeper' : 'Buy request sent to Store Keeper');
           close();
           onSaved();
         } catch (err) {

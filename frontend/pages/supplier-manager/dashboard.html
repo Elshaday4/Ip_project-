@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Inventory Hub — SuqFlow (ሱቅፍሎው)</title>
+  <title>Store Room — SuqFlow (ሱቅፍሎው)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Noto+Sans+Ethiopic:wght@400;600;700&family=Radio+Canada+Big:wght@400;500;600;700&family=Red+Hat+Text:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -19,8 +19,8 @@
       <div class="role-topbar-brand">
         <img src="/assets/images/logo/suqflow-logo.png" alt="SuqFlow" />
         <div class="role-topbar-meta">
-          <h1>Inventory Hub</h1>
-          <p id="manager-meta">Supplier Manager &bull; Loading...</p>
+          <h1>Store Room</h1>
+          <p id="manager-meta">Store Keeper &bull; Loading...</p>
         </div>
       </div>
 
@@ -42,16 +42,14 @@
 
     <!-- Sub Navigation Bar -->
     <nav class="role-subbar" id="manager-nav">
-      <button type="button" class="role-nav-pill active" data-view="overview">Overview</button>
-      <button type="button" class="role-nav-pill" data-view="procurements">Procurements</button>
-      <button type="button" class="role-nav-pill" data-view="deliveries">Deliveries</button>
-      <button type="button" class="role-nav-pill" data-view="product-in">Product IN</button>
-      <button type="button" class="role-nav-pill" data-view="product-out">Product OUT</button>
-      <button type="button" class="role-nav-pill" data-view="suppliers">Suppliers</button>
-      <button type="button" class="role-nav-pill" data-view="movements">Stock Movements</button>
-      <button type="button" class="role-nav-pill" data-view="requests">Product Requests</button>
-      <button type="button" class="role-nav-pill" data-view="alerts">Alerts</button>
-      <button type="button" class="role-nav-pill" data-view="closing">Daily Closing</button>
+      <button type="button" class="role-nav-pill active" data-view="overview">Home</button>
+      <button type="button" class="role-nav-pill" data-view="procurements">Buy Requests</button>
+      <button type="button" class="role-nav-pill" data-view="deliveries">Sold Orders</button>
+      <button type="button" class="role-nav-pill" data-view="product-out">Stock Out</button>
+      <button type="button" class="role-nav-pill" data-view="movements">Stock History</button>
+      <button type="button" class="role-nav-pill" data-view="requests">Cashier Requests</button>
+      <button type="button" class="role-nav-pill" data-view="alerts">Low Stock</button>
+      <button type="button" class="role-nav-pill" data-view="closing">Daily Report</button>
     </nav>
 
     <main class="page-content" id="manager-view">

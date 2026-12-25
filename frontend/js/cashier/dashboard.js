@@ -618,14 +618,14 @@ async function renderHistory(state = { page: 1, search: '' }) {
 }
 
 // ------------------------------------------------------------------
-// 2b. DELIVERY STATUS (Cashier monitors Supplier Manager handover)
+// 2b. SOLD ORDERS (Cashier sees if customer got items from Store Keeper)
 // ------------------------------------------------------------------
 async function renderDeliveries(state = { page: 1 }) {
   const res = await api.listDeliveries({ page: state.page, limit: 20 });
   const rows = res.data || [];
   viewEl.innerHTML = `
     <div class="card">
-      <div class="card-header"><h2 class="card-title">Customer Order Deliveries</h2></div>
+      <div class="card-header"><h2 class="card-title">Sold Orders — Customer Got Items?</h2></div>
       <div class="table-wrap">
         <table class="data-table">
           <thead><tr><th>Customer</th><th>Transaction</th><th>Items</th><th>Status</th><th>Updated</th></tr></thead>
@@ -765,12 +765,12 @@ async function renderRequests() {
   const items = res.data || [];
   viewEl.innerHTML = `
     <div class="card mb-4">
-      <h2 class="card-title mb-4">Request Unavailable Product</h2>
+      <h2 class="card-title mb-4">Ask Store for an Item</h2>
       <form id="req-form" class="form-row-3">
         <div class="form-group"><label class="form-label">Product Name *</label><input name="product_name" class="form-control" required placeholder="e.g. Brown Sugar 1kg" /></div>
         <div class="form-group"><label class="form-label">Quantity</label><input name="requested_quantity" type="number" step="1" min="1" class="form-control" value="10" /></div>
         <div class="form-group"><label class="form-label">Notes</label><input name="notes" class="form-control" placeholder="Customer asked for..." /></div>
-        <div style="grid-column:1/-1"><button type="submit" class="btn btn-primary">Submit Request</button></div>
+        <div style="grid-column:1/-1"><button type="submit" class="btn btn-primary">Send Request</button></div>
       </form>
     </div>
 
@@ -816,14 +816,14 @@ async function renderClosing() {
     <div class="card mb-4">
       <div class="toolbar" style="margin-bottom:0">
         <div>
-          <h2 class="card-title">Daily Closing Report — ${escapeHtml(closing_date)}</h2>
-          <p class="card-subtitle">${already_submitted ? `Already submitted as ${escapeHtml(existing_submission.closing_code)}` : 'Review today’s transactions and submit to the Owner.'}</p>
+          <h2 class="card-title">Daily Report — ${escapeHtml(closing_date)}</h2>
+          <p class="card-subtitle">${already_submitted ? `Already sent as ${escapeHtml(existing_submission.closing_code)}` : 'Check today’s sales and send them to the Owner.'}</p>
         </div>
         <div class="flex gap-2">
           ${
             already_submitted
               ? `<button type="button" class="btn btn-secondary" id="btn-dl-my-closing">Download CSV</button>`
-              : `<button type="button" class="btn btn-primary" id="btn-submit-closing">Submit to Owner</button>`
+              : `<button type="button" class="btn btn-primary" id="btn-submit-closing">Send to Owner</button>`
           }
         </div>
       </div>

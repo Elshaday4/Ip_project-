@@ -21,9 +21,35 @@ export async function getProcurementById(id) {
   return record;
 }
 
+async function resolveSupplierId(payload, actorId) {
+  if (payload.supplier_id) {
+    const supplier = await supplierModel.findById(Number(payload.supplier_id));
+    if (!supplier) throw badRequest('Selected supplier does not exist');
+    return supplier.id;
+  }
+  const rawName = String(payload.supplier_name || '').trim();
+  if (!rawName) return null;
+
+  // Match existing supplier by name (case-insensitive) or create one cleanly
+  const { rows } = await supplierModel.findAll({ search: rawName, limit: 20, offset: 0 });
+  const exact = rows.find((s) => String(s.name || '').trim().toLowerCase() === rawName.toLowerCase());
+  if (exact) return exact.id;
+
+  const created = await supplierModel.create({
+    name: rawName,
+    contact_person: null,
+    phone: null,
+    email: null,
+    address: null,
+    notes: 'Added from purchase request',
+    created_by: actorId,
+  });
+  return created.id;
+}
+
 /**
- * Owner creates a purchase/procurement request (for an existing product OR a new product).
- * Does NOT add stock yet — Supplier Manager must verify & confirm Product IN.
+ * Owner creates a purchase request (for an existing product OR a new product).
+ * Does NOT add stock yet — Supplier Manager must check & confirm Stock In.
  */
 export async function createProcurement(payload, actor, meta = {}) {
   const isNewProduct = !payload.product_id;
@@ -34,10 +60,7 @@ export async function createProcurement(payload, actor, meta = {}) {
     if (!existingProduct) throw badRequest('Selected product does not exist');
   }
 
-  if (payload.supplier_id) {
-    const supplier = await supplierModel.findById(Number(payload.supplier_id));
-    if (!supplier) throw badRequest('Selected supplier does not exist');
-  }
+  const supplierId = await resolveSupplierId(payload, actor.id);
 
   const quantity = roundQty(payload.quantity);
   const purchaseCost = roundMoney(payload.purchase_cost);
@@ -72,7 +95,7 @@ export async function createProcurement(payload, actor, meta = {}) {
           ? roundQty(existingProduct.reorder_level)
           : roundQty(payload.reorder_level ?? 5),
         description: existingProduct ? existingProduct.description : (payload.description || null),
-        supplier_id: payload.supplier_id ? Number(payload.supplier_id) : null,
+        supplier_id: supplierId,
         quantity,
         purchase_cost: purchaseCost,
         transport_expense: transportExpense,
@@ -136,6 +159,11 @@ export async function updateAndResubmitProcurement(id, payload, actor, meta = {}
   const otherExpense = payload.other_expense !== undefined ? roundMoney(payload.other_expense) : roundMoney(existing.other_expense);
   const totalAcquisitionCost = roundMoney(quantity * purchaseCost + transportExpense + loadingExpense + otherExpense);
 
+  const resolvedSupplierId =
+    payload.supplier_name !== undefined || payload.supplier_id !== undefined
+      ? await resolveSupplierId(payload, actor.id)
+      : undefined;
+
   return withTransaction(async (connection) => {
     const updated = await procurementModel.updateDetails(
       id,
@@ -146,7 +174,7 @@ export async function updateAndResubmitProcurement(id, payload, actor, meta = {}
         selling_price: payload.selling_price !== undefined ? roundMoney(payload.selling_price) : undefined,
         reorder_level: payload.reorder_level !== undefined ? roundQty(payload.reorder_level) : undefined,
         description: payload.description !== undefined ? payload.description : undefined,
-        supplier_id: payload.supplier_id !== undefined ? (payload.supplier_id ? Number(payload.supplier_id) : null) : undefined,
+        supplier_id: resolvedSupplierId,
         quantity,
         purchase_cost: purchaseCost,
         transport_expense: transportExpense,

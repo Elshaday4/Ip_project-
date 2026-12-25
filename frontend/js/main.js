@@ -4,21 +4,21 @@ initTheme();
 
 const slides = [
   {
-    title: 'Bole Main Counter',
-    desc: 'Real-time multi-product billing, split Cash/Bank/Borrow payments, and instant receipt logging.',
-    cta: 'Launch Live POS',
+    title: 'Simple Counter Sales',
+    desc: 'Sell many products at once, take Cash, Bank, or Credit payments, and send the sold list to the store.',
+    cta: 'Start Now',
     href: '/login.html',
   },
   {
-    title: 'Smart Stockroom',
-    desc: 'Record Product IN with supplier landed costs and track damaged or expired Product OUT movements.',
-    cta: 'Open Stockroom',
+    title: 'Easy Store Check',
+    desc: 'Check new items bought by the owner, remove damaged stock, and confirm customers received their items.',
+    cta: 'Open Store',
     href: '/login.html',
   },
   {
-    title: 'Owner Command Center',
-    desc: 'Monitor ETB revenue, net profit, outstanding Borrow IDs, expenses, and audit logs in real time.',
-    cta: 'View Analytics',
+    title: 'Clear Owner Reports',
+    desc: 'See daily sales, profit, expenses, Credit IDs, and staff daily reports in one simple dashboard.',
+    cta: 'View Reports',
     href: '/login.html',
   },
 ];
@@ -43,4 +43,23 @@ dots.forEach((dot) => {
       if (label) label.textContent = s.cta;
     }
   });
+});
+
+// About modal
+const aboutModal = document.getElementById('about-modal');
+const openAboutBtn = document.getElementById('open-about-btn');
+const closeAboutBtns = [document.getElementById('close-about-btn'), document.getElementById('close-about-btn-footer')];
+
+function toggleAbout(open) {
+  if (!aboutModal) return;
+  aboutModal.classList.toggle('hidden', !open);
+}
+
+openAboutBtn?.addEventListener('click', () => toggleAbout(true));
+closeAboutBtns.forEach((b) => b?.addEventListener('click', () => toggleAbout(false)));
+aboutModal?.addEventListener('click', (e) => {
+  if (e.target === aboutModal) toggleAbout(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') toggleAbout(false);
 });

@@ -8,11 +8,10 @@ import { productInValidator, productOutValidator } from '../validators/inventory
 
 const router = Router();
 
-router.use(authenticate, authorize(ROLES.OWNER, ROLES.SUPPLIER_MANAGER));
-
-router.get('/movements', asyncHandler(inventoryController.movements));
-router.get('/low-stock', asyncHandler(inventoryController.lowStock));
-router.post('/in', productInValidator, handleValidationErrors, asyncHandler(inventoryController.productIn));
-router.post('/out', productOutValidator, handleValidationErrors, asyncHandler(inventoryController.productOut));
+router.get('/movements', authenticate, authorize(ROLES.OWNER, ROLES.SUPPLIER_MANAGER), asyncHandler(inventoryController.movements));
+router.get('/low-stock', authenticate, authorize(ROLES.OWNER, ROLES.SUPPLIER_MANAGER), asyncHandler(inventoryController.lowStock));
+// Owner does NOT have permission to record Product IN directly — Supplier Manager confirms stock in.
+router.post('/in', authenticate, authorize(ROLES.SUPPLIER_MANAGER), productInValidator, handleValidationErrors, asyncHandler(inventoryController.productIn));
+router.post('/out', authenticate, authorize(ROLES.OWNER, ROLES.SUPPLIER_MANAGER), productOutValidator, handleValidationErrors, asyncHandler(inventoryController.productOut));
 
 export default router;
