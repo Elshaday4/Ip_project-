@@ -59,8 +59,12 @@ export async function apiRequest(path, { method = 'GET', body = undefined, skipA
 
 export const api = {
   // Auth
-  login: (username, password) =>
-    apiRequest('/auth/login', { method: 'POST', body: { username, password }, skipAuthRedirect: true }),
+  login: (username, password, expected_role = null) =>
+    apiRequest('/auth/login', {
+      method: 'POST',
+      body: expected_role ? { username, password, expected_role } : { username, password },
+      skipAuthRedirect: true,
+    }),
   forgotPassword: (email) =>
     apiRequest('/auth/forgot-password', { method: 'POST', body: { email }, skipAuthRedirect: true }),
   resetPassword: (data) =>

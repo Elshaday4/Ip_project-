@@ -3,7 +3,7 @@ import { query } from '../config/db.js';
 import * as userModel from '../models/user.model.js';
 import { hashPassword, comparePassword } from '../utils/password.js';
 import { signToken } from '../utils/token.js';
-import { badRequest, notFound, unauthorized } from '../utils/AppError.js';
+import { badRequest, forbidden, notFound, unauthorized } from '../utils/AppError.js';
 import { AUDIT_ACTIONS, ROLES } from '../config/constants.js';
 import { recordAudit } from './auditLog.service.js';
 import { createNotification } from './notification.service.js';
@@ -19,6 +19,22 @@ export async function login(payload, meta = {}) {
   const valid = await comparePassword(payload.password, userRecord.password_hash);
   if (!valid) {
     throw unauthorized('Invalid credentials', 'INVALID_CREDENTIALS');
+  }
+
+  // Strictly enforce chosen workspace side BEFORE issuing any JWT token
+  const expectedRole = payload.expected_role ? String(payload.expected_role).trim().toUpperCase() : null;
+  if (expectedRole && userRecord.role !== expectedRole) {
+    const labelMap = {
+      OWNER: 'Owner',
+      CASHIER: 'Cashier',
+      SUPPLIER_MANAGER: 'Stock Manager',
+    };
+    const expectedLabel = labelMap[expectedRole] || expectedRole;
+    const actualLabel = labelMap[userRecord.role] || userRecord.role;
+    throw forbidden(
+      `Wrong account for the ${expectedLabel} side (this account is ${actualLabel}). Please enter your ${expectedLabel} username and password.`,
+      'ROLE_MISMATCH'
+    );
   }
 
   const updatedUser = await userModel.update(userRecord.id, { last_login_at: new Date() });

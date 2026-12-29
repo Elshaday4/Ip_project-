@@ -1,16 +1,41 @@
 import { api } from '../services/api.js';
 import { getStoredUser, redirectToRoleDashboard, setSession } from './auth.js';
+import { roleLabel, ROLES } from '../config/config.js';
 import { initTheme } from '../components/theme.js';
 import { openModal, showToast } from '../components/ui.js';
 
 initTheme();
 
-// If already logged in, redirect straight to role dashboard
+// Selected workspace side from role chooser (?role=OWNER|CASHIER|SUPPLIER_MANAGER)
+const VALID_ROLES = [ROLES.OWNER, ROLES.CASHIER, ROLES.SUPPLIER_MANAGER];
+const rawRole = (new URLSearchParams(window.location.search).get('role') || '').toUpperCase();
+const chosenRole = VALID_ROLES.includes(rawRole) ? rawRole : null;
+
+if (chosenRole) {
+  const card = document.querySelector('.login-card');
+  const heading = card?.querySelector('h1');
+  const subtitle = card?.querySelector('.subtitle');
+  const label = roleLabel(chosenRole);
+  if (heading) heading.textContent = `Sign in as ${label}`;
+  if (subtitle) subtitle.textContent = `Enter your ${label} account credentials to open the ${label} workspace.`;
+
+  const banner = document.createElement('div');
+  banner.className = 'status-banner success';
+  banner.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px';
+  banner.innerHTML = `<span>Selected side: <strong>${label}</strong></span><a href="/index.html?choose=role" class="text-sm font-semibold" style="text-decoration:underline;color:inherit">Change side</a>`;
+  heading?.insertAdjacentElement('beforebegin', banner);
+}
+
+// If already logged in, redirect straight to role dashboard (only when no different role was explicitly chosen)
 const existingToken = localStorage.getItem('suqflow_token');
 const existingUser = getStoredUser();
-if (existingToken && existingUser?.role) {
+if (existingToken && existingUser?.role && (!chosenRole || existingUser.role === chosenRole)) {
   api.me()
-    .then((res) => redirectToRoleDashboard(res.data.role))
+    .then((res) => {
+      if (!chosenRole || res.data.role === chosenRole) {
+        redirectToRoleDashboard(res.data.role);
+      }
+    })
     .catch(() => {
       // stay on login page
     });
@@ -47,8 +72,18 @@ form?.addEventListener('submit', async (e) => {
   submitBtn.innerHTML = '<span>Signing in...</span>';
 
   try {
-    const res = await api.login(username, password);
+    const res = await api.login(username, password, chosenRole);
     const { token, user } = res.data;
+
+    // Enforce chosen workspace side strictly against the user's real DB role
+    if (chosenRole && user.role !== chosenRole) {
+      errorBox.textContent = `Wrong account for the ${roleLabel(chosenRole)} side (this account is ${roleLabel(user.role)}). Please enter your ${roleLabel(chosenRole)} username and password.`;
+      errorBox.classList.remove('hidden');
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<span>Login to Workspace</span><span class="material-symbols-outlined">arrow_forward</span>';
+      return;
+    }
+
     setSession(token, user);
     redirectToRoleDashboard(user.role);
   } catch (err) {

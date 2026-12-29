@@ -1,4 +1,5 @@
 import { initTheme } from './components/theme.js';
+import { openModal } from './components/ui.js';
 
 initTheme();
 
@@ -72,3 +73,53 @@ previewTabs.forEach((tab) => {
     });
   });
 });
+
+// Choose Role Side (Owner / Cashier / Stock Manager) on "Get Started"
+function openRoleChooserModal() {
+  openModal({
+    title: 'Choose Your Workspace Side',
+    size: 'modal-lg',
+    bodyHtml: `
+      <p class="text-sm text-muted mb-4">Select the side you want to sign in to. After logging in, SuqFlow opens that workspace directly.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px">
+        <a href="/login.html?role=OWNER" class="card" style="padding:18px;border:1px solid var(--border-strong);text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:8px;transition:transform 120ms ease,border-color 120ms ease">
+          <div style="width:42px;height:42px;border-radius:10px;background:var(--primary-container);color:var(--primary);display:flex;align-items:center;justify-content:center">
+            <span class="material-symbols-outlined">admin_panel_settings</span>
+          </div>
+          <strong style="font-size:16px">Owner</strong>
+          <span class="text-sm text-muted">Overview, staff, products, buy stock, Credit IDs, and profit reports.</span>
+          <span class="text-sm font-semibold" style="color:var(--primary);margin-top:auto">Continue as Owner &rarr;</span>
+        </a>
+        <a href="/login.html?role=CASHIER" class="card" style="padding:18px;border:1px solid var(--border-strong);text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:8px;transition:transform 120ms ease,border-color 120ms ease">
+          <div style="width:42px;height:42px;border-radius:10px;background:var(--primary-container);color:var(--primary);display:flex;align-items:center;justify-content:center">
+            <span class="material-symbols-outlined">point_of_sale</span>
+          </div>
+          <strong style="font-size:16px">Cashier</strong>
+          <span class="text-sm text-muted">Fast POS sales, barcode scanning, split payments, and credit tracking.</span>
+          <span class="text-sm font-semibold" style="color:var(--primary);margin-top:auto">Continue as Cashier &rarr;</span>
+        </a>
+        <a href="/login.html?role=SUPPLIER_MANAGER" class="card" style="padding:18px;border:1px solid var(--border-strong);text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:8px;transition:transform 120ms ease,border-color 120ms ease">
+          <div style="width:42px;height:42px;border-radius:10px;background:var(--primary-container);color:var(--primary);display:flex;align-items:center;justify-content:center">
+            <span class="material-symbols-outlined">inventory_2</span>
+          </div>
+          <strong style="font-size:16px">Stock Manager</strong>
+          <span class="text-sm text-muted">Product IN/OUT, buy request receiving, All Stocks, and low-stock alerts.</span>
+          <span class="text-sm font-semibold" style="color:var(--primary);margin-top:auto">Continue as Stock Manager &rarr;</span>
+        </a>
+      </div>
+    `,
+    footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>`,
+  });
+}
+
+document.querySelectorAll('[data-open-role-chooser]').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    openRoleChooserModal();
+  });
+});
+
+// Auto-open role chooser when redirected back via "Change side"
+if (new URLSearchParams(window.location.search).get('choose') === 'role') {
+  openRoleChooserModal();
+}
