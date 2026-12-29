@@ -4,6 +4,7 @@ import { CATEGORY_UNITS, EXPENSE_CATEGORIES, PACKAGE_OPTIONS, ROLES, roleLabel }
 import { initTheme } from '../components/theme.js';
 import { openNotificationsModal, refreshNotificationBadge } from '../components/notifications.js';
 import {
+  bindLiveSearch,
   escapeHtml,
   formatDate,
   formatDateTime,
@@ -182,13 +183,23 @@ async function renderOverview() {
       </div>
     </div>
 
-    <div class="kpi-grid-3 mt-4">
+    <div class="kpi-grid-4 mt-4">
+      <div class="kpi-card kpi-card-row">
+        <div>
+          <span class="kpi-label">Expense</span>
+          <div class="kpi-value red mt-1">${formatETB(d.expenses?.total_expenses)}</div>
+          <span class="kpi-hint">Operating expenses</span>
+        </div>
+        <span class="kpi-icon red"><span class="material-symbols-outlined">receipt</span></span>
+      </div>
+
       <div class="kpi-card kpi-card-row">
         <div>
           <span class="kpi-label">Total Expenses</span>
-          <div class="kpi-value red mt-1">${formatETB(d.expenses?.total_expenses)}</div>
+          <div class="kpi-value red mt-1">${formatETB(Number(d.expenses?.total_expenses || 0) + Number(d.profitability?.cost_of_goods_sold || 0))}</div>
+          <span class="kpi-hint">Expense + COGS (${formatETB(d.profitability?.cost_of_goods_sold)})</span>
         </div>
-        <span class="kpi-icon red"><span class="material-symbols-outlined">receipt</span></span>
+        <span class="kpi-icon red"><span class="material-symbols-outlined">receipt_long</span></span>
       </div>
 
       <div class="kpi-card kpi-card-row">
@@ -342,7 +353,7 @@ async function renderUsers(state = { page: 1, search: '', role: '' }) {
     </div>
   `;
 
-  document.getElementById('usr-search').addEventListener('change', (e) => renderUsers({ ...state, page: 1, search: e.target.value.trim() }));
+  bindLiveSearch('usr-search', (q) => renderUsers({ ...state, page: 1, search: q }));
   document.getElementById('usr-role').addEventListener('change', (e) => renderUsers({ ...state, page: 1, role: e.target.value }));
   viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderUsers({ ...state, page: Number(b.dataset.page) })));
 
@@ -403,8 +414,8 @@ function openUserModal(user, onSaved) {
           isEdit
             ? ''
             : `<div class="form-group">
-                <label class="form-label">Username *</label>
-                <input name="username" class="form-control" required minlength="3" />
+                <label class="form-label">Username * (at least 1 letter)</label>
+                <input name="username" class="form-control" required minlength="3" pattern=".*[A-Za-z].*" title="Username must contain at least one letter" />
               </div>`
         }
         <div class="form-row">
@@ -443,7 +454,16 @@ function openUserModal(user, onSaved) {
           phone: fd.get('phone') || null,
           email: fd.get('email') || null,
         };
-        if (!isEdit) payload.username = fd.get('username');
+        if (!isEdit) {
+          const uname = String(fd.get('username') || '').trim();
+          if (uname.length < 3) {
+            return showToast('Username must be at least 3 characters', 'warning');
+          }
+          if (!/[A-Za-z]/.test(uname)) {
+            return showToast('Username must contain at least one letter', 'warning');
+          }
+          payload.username = uname;
+        }
         const pwd = fd.get('password');
         if (pwd) payload.password = pwd;
 
@@ -464,24 +484,33 @@ function openUserModal(user, onSaved) {
 // ------------------------------------------------------------------
 // 3. AVAILABLE ITEMS (with Deactivate confirmation & Activate Again)
 // ------------------------------------------------------------------
-async function renderProducts(state = { page: 1, search: '', category: '', showInactive: false }) {
+async function renderProducts(state = { page: 1, search: '', status: '', showInactive: false }) {
   const res = await api.listProducts({
     page: state.page,
     limit: 50,
     is_active: state.showInactive ? 'false' : 'true',
     search: state.search,
-    category: state.category,
   });
-  const products = state.showInactive
+  let products = state.showInactive
     ? (res.data || []).filter((p) => !p.is_active)
     : (res.data || []).filter((p) => p.is_active && Number(p.stock_quantity) > 0);
+
+  if (!state.showInactive && state.status === 'ACTIVE') {
+    products = products.filter((p) => Number(p.stock_quantity) > Number(p.reorder_level));
+  } else if (!state.showInactive && state.status === 'LOW_STOCK') {
+    products = products.filter((p) => Number(p.stock_quantity) <= Number(p.reorder_level));
+  }
 
   viewEl.innerHTML = `
     <div class="card">
       <div class="toolbar">
         <div class="toolbar-filters">
           <input id="prod-search" class="form-control" style="width:220px" placeholder="Search item name or ID..." value="${escapeHtml(state.search)}" />
-          <input id="prod-cat" class="form-control" style="width:160px" placeholder="Category..." value="${escapeHtml(state.category)}" />
+          <select id="prod-status" class="form-control" style="width:160px">
+            <option value="">Status</option>
+            <option value="ACTIVE" ${state.status === 'ACTIVE' ? 'selected' : ''}>Active</option>
+            <option value="LOW_STOCK" ${state.status === 'LOW_STOCK' ? 'selected' : ''}>Low Stock</option>
+          </select>
           <label class="flex items-center gap-2 text-sm" style="cursor:pointer">
             <input type="checkbox" id="prod-show-inactive" ${state.showInactive ? 'checked' : ''} /> Show deactivated items
           </label>
@@ -510,7 +539,6 @@ async function renderProducts(state = { page: 1, search: '', category: '', showI
                       <td>${p.is_active ? (isLow ? '<span class="badge badge-warning">LOW STOCK</span>' : statusBadge('ACTIVE')) : statusBadge('INACTIVE')}</td>
                       <td class="text-right">
                         <div class="flex gap-2" style="justify-content:flex-end;align-items:center">
-                          <button type="button" class="btn btn-secondary btn-sm" data-manage-vars="${p.id}">Variants</button>
                           ${
                             p.is_active
                               ? `<button type="button" class="btn btn-secondary btn-sm" data-edit-prod="${p.id}">Edit Price</button>
@@ -530,8 +558,8 @@ async function renderProducts(state = { page: 1, search: '', category: '', showI
     </div>
   `;
 
-  document.getElementById('prod-search').addEventListener('change', (e) => renderProducts({ ...state, page: 1, search: e.target.value.trim() }));
-  document.getElementById('prod-cat').addEventListener('change', (e) => renderProducts({ ...state, page: 1, category: e.target.value.trim() }));
+  bindLiveSearch('prod-search', (q) => renderProducts({ ...state, page: 1, search: q }));
+  document.getElementById('prod-status').addEventListener('change', (e) => renderProducts({ ...state, page: 1, status: e.target.value }));
   document.getElementById('prod-show-inactive').addEventListener('change', (e) => renderProducts({ ...state, page: 1, showInactive: e.target.checked }));
   document.getElementById('btn-go-buy-stock').addEventListener('click', () => {
     document.querySelector('#owner-nav [data-view="procurements"]')?.click();
@@ -718,10 +746,9 @@ function openProductModal(product, onSaved) {
           <div class="form-group"><label class="form-label">Category *</label><input name="category" class="form-control" required value="${escapeHtml(product?.category || 'General')}" /></div>
           <div class="form-group"><label class="form-label">Unit</label><input name="unit" class="form-control" value="${escapeHtml(product?.unit || 'pcs')}" /></div>
         </div>
-        <div class="form-row-3">
+        <div class="form-row">
           <div class="form-group"><label class="form-label">Purchase Cost (ETB) *</label><input name="cost_price" type="number" step="0.01" min="0" class="form-control" required value="${product?.cost_price ?? ''}" /></div>
           <div class="form-group"><label class="form-label">Selling Price (ETB) *</label><input name="selling_price" type="number" step="0.01" min="0" class="form-control" required value="${product?.selling_price ?? ''}" /></div>
-          <div class="form-group"><label class="form-label">Reorder Level</label><input name="reorder_level" type="number" step="0.01" min="0" class="form-control" value="${product?.reorder_level ?? 5}" /></div>
         </div>
         <div class="form-group"><label class="form-label">Barcode (optional)</label><input name="barcode" class="form-control" value="${escapeHtml(product?.barcode || '')}" /></div>
         <div class="form-group"><label class="form-label">Description</label><textarea name="description" class="form-control" rows="2">${escapeHtml(product?.description || '')}</textarea></div>
@@ -741,7 +768,7 @@ function openProductModal(product, onSaved) {
           unit: fd.get('unit') || 'pcs',
           cost_price: Number(fd.get('cost_price')),
           selling_price: Number(fd.get('selling_price')),
-          reorder_level: Number(fd.get('reorder_level') || 5),
+          reorder_level: Number(product?.reorder_level ?? 5),
           description: fd.get('description') || null,
         };
         try {
@@ -867,7 +894,7 @@ async function renderCustomers(state = { page: 1, search: '' }) {
     </div>
   `;
 
-  document.getElementById('cust-search').addEventListener('change', (e) => renderCustomers({ page: 1, search: e.target.value.trim() }));
+  bindLiveSearch('cust-search', (q) => renderCustomers({ page: 1, search: q }));
   viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderCustomers({ ...state, page: Number(b.dataset.page) })));
   document.getElementById('btn-add-customer').addEventListener('click', () => openCustomerModal(null, () => renderCustomers(state)));
   viewEl.querySelectorAll('[data-edit-cust]').forEach((b) => {
@@ -978,7 +1005,7 @@ async function renderSales(state = { page: 1, search: '', status: '' }) {
     </div>
   `;
 
-  document.getElementById('sale-search').addEventListener('change', (e) => renderSales({ ...state, page: 1, search: e.target.value.trim() }));
+  bindLiveSearch('sale-search', (q) => renderSales({ ...state, page: 1, search: q }));
   document.getElementById('sale-status').addEventListener('change', (e) => renderSales({ ...state, page: 1, status: e.target.value }));
   viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderSales({ ...state, page: Number(b.dataset.page) })));
   viewEl.querySelectorAll('[data-view-sale]').forEach((b) => b.addEventListener('click', () => openSaleDetailsModal(Number(b.dataset.viewSale))));
@@ -1403,7 +1430,7 @@ async function renderReports(state = { startDate: '', endDate: '' }) {
         <div class="kpi-card"><span class="kpi-label">Monthly Tax Savings (Annual &divide; 12)</span><div class="kpi-value amber">${formatETB(tax.monthly_tax_savings)}</div><span class="kpi-hint">Suggested monthly reserve</span></div>
         <div class="kpi-card"><span class="kpi-label">Accumulated Tax Reserve</span><div class="kpi-value green">${formatETB(tax.accumulated_reserve)}</div></div>
       </div>
-      ${allMonthsDone ? `<div class="status-banner success mb-3">All 12 months have been added for this tax year. You cannot add a 13th month.</div>` : ''}
+      ${allMonthsDone ? `<div class="status-banner success mb-3" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>All 12 months have been added for this tax year. You cannot add a 13th month.</span><button type="button" class="btn btn-primary btn-sm" id="btn-start-new-tax-year">Start New Year</button></div>` : ''}
       <form id="tax-form" class="form-row-3">
         <div class="form-group">
           <label class="form-label">Expected Annual Tax (ETB)</label>
@@ -1463,6 +1490,27 @@ async function renderReports(state = { startDate: '', endDate: '' }) {
     } catch (err) {
       showToast(err.message, 'error');
     }
+  });
+
+  document.getElementById('btn-start-new-tax-year')?.addEventListener('click', () => {
+    openModal({
+      title: 'Start New Tax Year?',
+      bodyHtml: `<p class="mb-2">This will reset the Annual Tax Savings Reserve progress back to <strong>0 / 12 months</strong> so you can start again from <strong>Month 1</strong>.</p>
+        <p class="text-sm text-muted">Your Expected Annual Tax amount stays saved (you can edit it anytime).</p>`,
+      footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" id="confirm-new-tax-year">Yes, Start New Year</button>`,
+      onMount(overlay, close) {
+        overlay.querySelector('#confirm-new-tax-year').addEventListener('click', async () => {
+          try {
+            await api.startNewTaxYear();
+            showToast('New tax year started! You can now add Month 1.');
+            close();
+            renderReports(state);
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      },
+    });
   });
 
   document.getElementById('btn-add-monthly-reserve')?.addEventListener('click', async () => {
@@ -1667,15 +1715,15 @@ function buildProcurementRowHtml(index, existing = null, products = [], categori
       </div>
       <div class="form-row">
         <div class="form-group"><label class="form-label">Packages Purchased (Qty) *</label><input class="form-control prc-qty" type="number" step="0.01" min="0.01" required value="${existing?.quantity ?? ''}" /></div>
-        <div class="form-group"><label class="form-label">Package Variant Created / Updated</label><input class="form-control prc-base-qty mono" readonly value="${escapeHtml(existing?.package_label || '')}" placeholder="e.g. Carton — 6 units" /></div>
+        <div class="form-group"><label class="form-label">Package Variant</label><input class="form-control prc-base-qty mono" readonly value="${escapeHtml(existing?.package_label || '')}" placeholder="e.g. 6 units (10 pieces)" /></div>
       </div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Buy Cost (Total for all units, ETB) *</label><input class="form-control prc-buy-total" type="number" step="0.01" min="0" required value="${existing?.buy_cost_total ?? (existing ? Number(existing.quantity) * Number(existing.purchase_cost) : '')}" /></div>
-        <div class="form-group"><label class="form-label">Transport Cost (ETB)</label><input class="form-control prc-transport" type="number" step="0.01" min="0" value="${existing?.transport_expense ?? 0}" /></div>
-      </div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Loading Cost (ETB)</label><input class="form-control prc-loading" type="number" step="0.01" min="0" value="${existing?.loading_expense ?? 0}" /></div>
-        <div class="form-group"><label class="form-label">Other Cost (ETB)</label><input class="form-control prc-other" type="number" step="0.01" min="0" value="${existing?.other_expense ?? 0}" /></div>
+      <div class="form-group"><label class="form-label">Buy Cost (Total for all units, ETB) *</label><input class="form-control prc-buy-total" type="number" step="0.01" min="0" required value="${existing?.buy_cost_total ?? (existing ? Number(existing.quantity) * Number(existing.purchase_cost) : '')}" /></div>
+      <div class="prc-item-costs">
+        <div class="form-row-3">
+          <div class="form-group"><label class="form-label">Transport Cost (ETB)</label><input class="form-control prc-transport" type="number" step="0.01" min="0" value="${existing?.transport_expense ?? 0}" /></div>
+          <div class="form-group"><label class="form-label">Loading Cost (ETB)</label><input class="form-control prc-loading" type="number" step="0.01" min="0" value="${existing?.loading_expense ?? 0}" /></div>
+          <div class="form-group"><label class="form-label">Other Cost (ETB)</label><input class="form-control prc-other" type="number" step="0.01" min="0" value="${existing?.other_expense ?? 0}" /></div>
+        </div>
       </div>
       <div class="form-row-3" style="align-items:end;padding:10px;border-radius:8px;background:var(--surface);border:1px solid var(--border)">
         <div>
@@ -1717,7 +1765,29 @@ function openProcurementModal(existing, products, categories, onSaved) {
         <input id="prc-date" type="date" class="form-control" value="${escapeHtml(existing?.purchase_date ? formatDate(existing.purchase_date) : new Date().toISOString().slice(0, 10))}" />
       </div>
       <div id="prc-rows-container">${buildProcurementRowHtml(0, existing, products, categories)}</div>
-      ${isEdit ? '' : `<button type="button" class="btn btn-secondary btn-sm hidden" id="prc-add-row">+ Add Another Product</button>`}
+      ${
+        isEdit
+          ? ''
+          : `<button type="button" class="btn btn-secondary btn-sm hidden" id="prc-add-row">+ Add Another Product</button>
+             <div id="prc-shared-costs-box" class="card hidden mt-3" style="padding:14px;border:1px solid var(--primary);background:var(--surface-alt)">
+               <div class="font-semibold text-sm mb-2">Shared Costs (entered once — divided equally across all added products)</div>
+               <div class="form-row-3">
+                 <div class="form-group" style="margin-bottom:6px">
+                   <label class="form-label">Transport Cost (ETB)</label>
+                   <input id="prc-shared-transport" type="number" step="0.01" min="0" class="form-control" value="0" />
+                 </div>
+                 <div class="form-group" style="margin-bottom:6px">
+                   <label class="form-label">Loading Cost (ETB)</label>
+                   <input id="prc-shared-loading" type="number" step="0.01" min="0" class="form-control" value="0" />
+                 </div>
+                 <div class="form-group" style="margin-bottom:6px">
+                   <label class="form-label">Other Cost (ETB)</label>
+                   <input id="prc-shared-other" type="number" step="0.01" min="0" class="form-control" value="0" />
+                 </div>
+               </div>
+               <div id="prc-shared-summary" class="text-sm mono text-muted">Share per product: ETB 0.00</div>
+             </div>`
+      }
     `,
     footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" id="save-prc-btn">${isEdit ? 'Resend to Stock Manager' : 'Send to Stock Manager'}</button>`,
     onMount(overlay, close) {
@@ -1725,6 +1795,41 @@ function openProcurementModal(existing, products, categories, onSaved) {
       const addRowBtn = overlay.querySelector('#prc-add-row');
       const singleBtn = overlay.querySelector('#prc-mode-single');
       const multiBtn = overlay.querySelector('#prc-mode-multi');
+      const sharedBox = overlay.querySelector('#prc-shared-costs-box');
+      const sharedTrInput = overlay.querySelector('#prc-shared-transport');
+      const sharedLdInput = overlay.querySelector('#prc-shared-loading');
+      const sharedOtInput = overlay.querySelector('#prc-shared-other');
+      const sharedSummary = overlay.querySelector('#prc-shared-summary');
+
+      function getSharedTotals() {
+        const cards = container.querySelectorAll('.prc-item-card');
+        const count = Math.max(1, cards.length);
+        const tr = Number(sharedTrInput?.value || 0);
+        const ld = Number(sharedLdInput?.value || 0);
+        const ot = Number(sharedOtInput?.value || 0);
+        const totalShared = tr + ld + ot;
+        return { count, tr, ld, ot, totalShared, sharePerItem: totalShared / count };
+      }
+
+      function syncModeVisibility() {
+        const isMulti = mode === 'multi';
+        container.querySelectorAll('.prc-item-costs').forEach((el) => {
+          el.classList.toggle('hidden', isMulti);
+        });
+        if (sharedBox) sharedBox.classList.toggle('hidden', !isMulti);
+        if (addRowBtn) addRowBtn.classList.toggle('hidden', !isMulti);
+      }
+
+      function calcAllRows() {
+        const shared = getSharedTotals();
+        if (sharedSummary) {
+          sharedSummary.textContent =
+            mode === 'multi'
+              ? `Total shared: ${formatETB(shared.totalShared)} ÷ ${shared.count} product(s) = ${formatETB(shared.sharePerItem)} added to each product's Total Cost`
+              : '';
+        }
+        container.querySelectorAll('.prc-item-card').forEach((c) => calcRow(c, shared.sharePerItem));
+      }
 
       function buildRowVariantLabel(card) {
         const catVal = card.querySelector('.prc-category')?.value || '';
@@ -1745,19 +1850,33 @@ function openProcurementModal(existing, products, categories, onSaved) {
         return `${unitVal} — Standard`;
       }
 
-      function calcRow(card) {
+      function calcRow(card, sharedShare = null) {
         const qty = Number(card.querySelector('.prc-qty').value || 0);
-        const variantLabel = buildRowVariantLabel(card);
+        const pkgSel = card.querySelector('.prc-package-size');
+        const pkgText = pkgSel?.options[pkgSel.selectedIndex]?.text || '';
+        const pkgSizeNum = Number(pkgSel?.value || 1);
         const baseEl = card.querySelector('.prc-base-qty');
-        if (baseEl) baseEl.value = qty > 0 ? `${variantLabel} (${qty} ${card.querySelector('.prc-unit')?.value || 'pkg'})` : variantLabel;
+        if (baseEl) {
+          baseEl.value = qty > 0
+            ? `${pkgText || pkgSizeNum} (${qty} pieces)`
+            : `${pkgText || pkgSizeNum} (0 pieces)`;
+        }
 
         const buy = Number(card.querySelector('.prc-buy-total').value || 0);
-        const tr = Number(card.querySelector('.prc-transport').value || 0);
-        const ld = Number(card.querySelector('.prc-loading').value || 0);
-        const ot = Number(card.querySelector('.prc-other').value || 0);
+        let tr = 0;
+        let ld = 0;
+        let ot = 0;
+        let shareAdd = 0;
+        if (mode === 'multi') {
+          shareAdd = sharedShare !== null ? sharedShare : getSharedTotals().sharePerItem;
+        } else {
+          tr = Number(card.querySelector('.prc-transport').value || 0);
+          ld = Number(card.querySelector('.prc-loading').value || 0);
+          ot = Number(card.querySelector('.prc-other').value || 0);
+        }
         const sell = Number(card.querySelector('.prc-sell').value || 0);
 
-        const total = buy + tr + ld + ot;
+        const total = buy + tr + ld + ot + shareAdd;
         const cpu = qty > 0 ? total / qty : 0;
 
         card.querySelector('.prc-total-display').textContent = formatETB(total);
@@ -1846,29 +1965,37 @@ function openProcurementModal(existing, products, categories, onSaved) {
           }
         });
 
-        card.addEventListener('input', () => calcRow(card));
+        card.addEventListener('input', () => calcAllRows());
         card.querySelector('.prc-remove-row')?.addEventListener('click', () => {
           card.remove();
+          calcAllRows();
         });
         calcRow(card);
       }
 
       container.querySelectorAll('.prc-item-card').forEach(bindRow);
+      [sharedTrInput, sharedLdInput, sharedOtInput].forEach((inp) => {
+        inp?.addEventListener('input', () => calcAllRows());
+      });
+      syncModeVisibility();
+      calcAllRows();
 
       singleBtn?.addEventListener('click', () => {
         mode = 'single';
         singleBtn.className = 'btn btn-primary btn-sm';
         multiBtn.className = 'btn btn-secondary btn-sm';
-        addRowBtn.classList.add('hidden');
         const cards = container.querySelectorAll('.prc-item-card');
         cards.forEach((c, i) => { if (i > 0) c.remove(); });
+        syncModeVisibility();
+        calcAllRows();
       });
 
       multiBtn?.addEventListener('click', () => {
         mode = 'multi';
         multiBtn.className = 'btn btn-primary btn-sm';
         singleBtn.className = 'btn btn-secondary btn-sm';
-        addRowBtn.classList.remove('hidden');
+        syncModeVisibility();
+        calcAllRows();
       });
 
       addRowBtn?.addEventListener('click', () => {
@@ -1878,14 +2005,26 @@ function openProcurementModal(existing, products, categories, onSaved) {
         const newCard = temp.firstElementChild;
         container.appendChild(newCard);
         bindRow(newCard);
+        syncModeVisibility();
+        calcAllRows();
       });
 
       overlay.querySelector('#save-prc-btn').addEventListener('click', async () => {
         const purchaseDate = overlay.querySelector('#prc-date').value;
         const cards = Array.from(container.querySelectorAll('.prc-item-card'));
         const items = [];
+        const isMulti = mode === 'multi' && cards.length > 0;
+        const round2 = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
+        const sharedTr = isMulti ? Number(sharedTrInput?.value || 0) : 0;
+        const sharedLd = isMulti ? Number(sharedLdInput?.value || 0) : 0;
+        const sharedOt = isMulti ? Number(sharedOtInput?.value || 0) : 0;
+        let remTr = sharedTr;
+        let remLd = sharedLd;
+        let remOt = sharedOt;
 
-        for (const card of cards) {
+        for (let idx = 0; idx < cards.length; idx++) {
+          const card = cards[idx];
+          const isLast = idx === cards.length - 1;
           const name = card.querySelector('.prc-name').value.trim();
           const company = card.querySelector('.prc-company').value.trim();
           const qty = Number(card.querySelector('.prc-qty').value);
@@ -1895,9 +2034,21 @@ function openProcurementModal(existing, products, categories, onSaved) {
           const unitVal = card.querySelector('.prc-unit').value;
           const variantLabel = pkgSize !== 1 && pkgLabelText ? `${unitVal} — ${pkgLabelText}` : `${unitVal} — Standard`;
           const buyTotal = Number(card.querySelector('.prc-buy-total').value);
-          const transport = Number(card.querySelector('.prc-transport').value || 0);
-          const loading = Number(card.querySelector('.prc-loading').value || 0);
-          const other = Number(card.querySelector('.prc-other').value || 0);
+          let transport = 0;
+          let loading = 0;
+          let other = 0;
+          if (isMulti) {
+            transport = isLast ? round2(remTr) : round2(sharedTr / cards.length);
+            loading = isLast ? round2(remLd) : round2(sharedLd / cards.length);
+            other = isLast ? round2(remOt) : round2(sharedOt / cards.length);
+            remTr = round2(remTr - transport);
+            remLd = round2(remLd - loading);
+            remOt = round2(remOt - other);
+          } else {
+            transport = Number(card.querySelector('.prc-transport').value || 0);
+            loading = Number(card.querySelector('.prc-loading').value || 0);
+            other = Number(card.querySelector('.prc-other').value || 0);
+          }
           const sell = Number(card.querySelector('.prc-sell').value);
           const cpu = qty > 0 ? (buyTotal + transport + loading + other) / qty : 0;
 
@@ -2062,7 +2213,7 @@ async function renderBorrowIds(state = { page: 1, search: '', status: '' }) {
     }
   });
 
-  document.getElementById('bid-search').addEventListener('change', (e) => renderBorrowIds({ ...state, page: 1, search: e.target.value.trim() }));
+  bindLiveSearch('bid-search', (q) => renderBorrowIds({ ...state, page: 1, search: q }));
   document.getElementById('bid-status').addEventListener('change', (e) => renderBorrowIds({ ...state, page: 1, status: e.target.value }));
   viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderBorrowIds({ ...state, page: Number(b.dataset.page) })));
 

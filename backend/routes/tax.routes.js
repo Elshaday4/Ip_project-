@@ -33,4 +33,12 @@ router.put(
   })
 );
 
+router.post(
+  '/new-year',
+  asyncHandler(async (req, res) => {
+    const data = await taxService.startNewTaxYear(req.user, getRequestMeta(req));
+    return sendSuccess(res, data, 'New tax year started from Month 1');
+  })
+);
+
 export default router;

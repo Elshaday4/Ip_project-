@@ -149,3 +149,75 @@ export function buildQuery(params = {}) {
   const str = qs.toString();
   return str ? `?${str}` : '';
 }
+
+/**
+ * Live / Incremental Search (with debouncing) that filters as every letter is typed
+ * and restores focus + cursor position after view re-render.
+ */
+export function bindLiveSearch(inputId, onSearch, delay = 220) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  let timer = null;
+  const run = async (val) => {
+    const start = input.selectionStart ?? val.length;
+    await onSearch(val.trim());
+    const next = document.getElementById(inputId);
+    if (next) {
+      next.focus();
+      try {
+        next.setSelectionRange(Math.min(start, next.value.length), Math.min(start, next.value.length));
+      } catch {
+        // ignore selection errors on unsupported input types
+      }
+    }
+  };
+  input.addEventListener('input', (e) => {
+    const val = e.target.value;
+    clearTimeout(timer);
+    timer = setTimeout(() => run(val), delay);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(timer);
+      run(input.value);
+    }
+  });
+}
+
+/**
+ * Global guard for ALL <input type="number"> fields (costs, prices, quantities, amounts).
+ * HTML5 number inputs still allow typing 'e', 'E', '+', and '-' by default — block them
+ * and strip any pasted non-numeric characters cleanly.
+ */
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', (e) => {
+    const el = e.target;
+    if (!el || el.tagName !== 'INPUT' || el.type !== 'number') return;
+    const minAttr = el.getAttribute('min');
+    const allowNegative = minAttr !== null && Number(minAttr) < 0;
+    const blocked = ['e', 'E', '+'];
+    if (!allowNegative) blocked.push('-');
+    if (blocked.includes(e.key)) {
+      e.preventDefault();
+      return;
+    }
+    // Allow navigation, editing, shortcuts, digits, and single decimal point
+    const isShortcut = e.ctrlKey || e.metaKey || e.altKey;
+    const isControl = ['Backspace', 'Delete', 'Tab', 'Enter', 'Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key);
+    const isDigit = /^[0-9]$/.test(e.key);
+    const isDot = e.key === '.' && !String(el.value || '').includes('.');
+    if (!isShortcut && !isControl && !isDigit && !isDot && !(allowNegative && e.key === '-')) {
+      e.preventDefault();
+    }
+  });
+
+  document.addEventListener('paste', (e) => {
+    const el = e.target;
+    if (!el || el.tagName !== 'INPUT' || el.type !== 'number') return;
+    const pasted = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+    if (/[^0-9.\-]/.test(pasted)) {
+      e.preventDefault();
+    }
+  });
+}

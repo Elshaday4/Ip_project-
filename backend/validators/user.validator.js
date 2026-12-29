@@ -9,7 +9,9 @@ export const createUserValidator = [
     .isString()
     .trim()
     .isLength({ min: 3, max: 60 })
-    .withMessage('Username must be 3–60 characters'),
+    .withMessage('Username must be 3–60 characters')
+    .matches(/[A-Za-z]/)
+    .withMessage('Username must contain at least one letter'),
   body('email').optional({ nullable: true, checkFalsy: true }).isEmail().withMessage('Invalid email address'),
   body('phone').optional({ nullable: true }).isString().trim(),
   body('password').isString().isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),

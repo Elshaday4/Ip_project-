@@ -131,6 +131,7 @@ export const api = {
   // Annual Tax Savings Reserve (Owner)
   getTaxSettings: () => apiRequest('/tax-settings'),
   saveTaxSettings: (data) => apiRequest('/tax-settings', { method: 'PUT', body: data }),
+  startNewTaxYear: () => apiRequest('/tax-settings/new-year', { method: 'POST' }),
 
   // Owner Procurements
   listProcurements: (params) => apiRequest(`/procurements${buildQuery(params)}`),

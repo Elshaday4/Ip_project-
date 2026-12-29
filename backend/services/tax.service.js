@@ -117,3 +117,38 @@ export async function saveTaxSettings(payload, actor, meta = {}) {
 
   return getTaxSettings();
 }
+
+export async function startNewTaxYear(actor, meta = {}) {
+  const rows = await query('SELECT * FROM tax_settings ORDER BY id ASC LIMIT 1');
+  const current = rows[0];
+
+  if (!current) {
+    await query(
+      `INSERT INTO tax_settings (annual_tax, monthly_reserve, accumulated_reserve, months_added, months_history_json, updated_by)
+       VALUES (0, 0, 0, 0, '[]', ?)`,
+      [actor.id]
+    );
+  } else {
+    await query(
+      `UPDATE tax_settings
+       SET accumulated_reserve = 0, months_added = 0, months_history_json = '[]', updated_by = ?
+       WHERE id = ?`,
+      [actor.id, current.id]
+    );
+  }
+
+  await recordAudit({
+    userId: actor.id,
+    action: AUDIT_ACTIONS.TAX_SETTINGS_UPDATE,
+    entityType: 'tax_settings',
+    entityId: current?.id || 1,
+    metadata: {
+      event: 'START_NEW_TAX_YEAR',
+      previous_accumulated_reserve: roundMoney(current?.accumulated_reserve || 0),
+      previous_months_added: Number(current?.months_added || 0),
+    },
+    ...meta,
+  });
+
+  return getTaxSettings();
+}

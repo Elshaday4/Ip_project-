@@ -4,6 +4,7 @@ import { PACKAGE_OPTIONS, ROLES, roleLabel } from '../config/config.js';
 import { initTheme } from '../components/theme.js';
 import { openNotificationsModal, refreshNotificationBadge } from '../components/notifications.js';
 import {
+  bindLiveSearch,
   escapeHtml,
   formatDate,
   formatDateTime,
@@ -795,7 +796,7 @@ async function renderHistory(state = { page: 1, search: '' }) {
     </div>
   `;
 
-  document.getElementById('his-search').addEventListener('change', (e) => renderHistory({ page: 1, search: e.target.value.trim() }));
+  bindLiveSearch('his-search', (q) => renderHistory({ page: 1, search: q }));
   viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderHistory({ ...state, page: Number(b.dataset.page) })));
   viewEl.querySelectorAll('[data-cancel-item]').forEach((b) => {
     b.addEventListener('click', () => {

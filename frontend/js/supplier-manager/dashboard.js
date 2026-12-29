@@ -4,6 +4,7 @@ import { ROLES, roleLabel } from '../config/config.js';
 import { initTheme } from '../components/theme.js';
 import { openNotificationsModal, refreshNotificationBadge } from '../components/notifications.js';
 import {
+  bindLiveSearch,
   escapeHtml,
   formatDate,
   formatETB,
@@ -356,7 +357,7 @@ async function renderSuppliers(state = { page: 1, search: '' }) {
     </div>
   `;
 
-  document.getElementById('sup-search').addEventListener('change', (e) => renderSuppliers({ page: 1, search: e.target.value.trim() }));
+  bindLiveSearch('sup-search', (q) => renderSuppliers({ page: 1, search: q }));
   viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderSuppliers({ ...state, page: Number(b.dataset.page) })));
   document.getElementById('btn-add-sup').addEventListener('click', () => openSupplierModal(null, () => renderSuppliers(state)));
   viewEl.querySelectorAll('[data-edit-sup]').forEach((b) => {
@@ -576,7 +577,7 @@ async function renderAllStocks(state = { search: '', category: '', packageSize: 
     </div>
   `;
 
-  document.getElementById('as-search').addEventListener('change', (e) => renderAllStocks({ ...state, search: e.target.value.trim() }));
+  bindLiveSearch('as-search', (q) => renderAllStocks({ ...state, search: q }));
   document.getElementById('as-cat').addEventListener('change', (e) => renderAllStocks({ ...state, category: e.target.value }));
   document.getElementById('as-pkg').addEventListener('change', (e) => renderAllStocks({ ...state, packageSize: e.target.value.trim() }));
   document.getElementById('as-status').addEventListener('change', (e) => renderAllStocks({ ...state, status: e.target.value }));

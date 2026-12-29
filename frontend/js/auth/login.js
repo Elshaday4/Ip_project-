@@ -8,10 +8,11 @@ initTheme();
 
 // Selected workspace side from role chooser (?role=OWNER|CASHIER|SUPPLIER_MANAGER)
 const VALID_ROLES = [ROLES.OWNER, ROLES.CASHIER, ROLES.SUPPLIER_MANAGER];
-const rawRole = (new URLSearchParams(window.location.search).get('role') || '').toUpperCase();
-const chosenRole = VALID_ROLES.includes(rawRole) ? rawRole : null;
+const urlRole = (new URLSearchParams(window.location.search).get('role') || '').toUpperCase();
+const chosenRole = VALID_ROLES.includes(urlRole) ? urlRole : null;
 
 if (chosenRole) {
+  sessionStorage.setItem('suqflow_chosen_role', chosenRole);
   const card = document.querySelector('.login-card');
   const heading = card?.querySelector('h1');
   const subtitle = card?.querySelector('.subtitle');
@@ -22,9 +23,16 @@ if (chosenRole) {
   const banner = document.createElement('div');
   banner.className = 'status-banner success';
   banner.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px';
-  banner.innerHTML = `<span>Selected side: <strong>${label}</strong></span><a href="/index.html?choose=role" class="text-sm font-semibold" style="text-decoration:underline;color:inherit">Change side</a>`;
+  banner.innerHTML = `<span>Selected side: <strong>${label}</strong></span><a href="/index.html?choose=role" id="change-side-link" class="text-sm font-semibold" style="text-decoration:underline;color:inherit">Change side</a>`;
   heading?.insertAdjacentElement('beforebegin', banner);
+  banner.querySelector('#change-side-link')?.addEventListener('click', () => {
+    sessionStorage.removeItem('suqflow_chosen_role');
+  });
 }
+
+document.querySelector('.login-back-link')?.addEventListener('click', () => {
+  sessionStorage.removeItem('suqflow_chosen_role');
+});
 
 // If already logged in, redirect straight to role dashboard (only when no different role was explicitly chosen)
 const existingToken = localStorage.getItem('suqflow_token');
