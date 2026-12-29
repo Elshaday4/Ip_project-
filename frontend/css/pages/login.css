@@ -51,7 +51,8 @@ html.dark .login-left {
 }
 
 .login-brand img {
-  height: 60px;
+  height: 82px;
+  max-width: 300px;
   width: auto;
   max-width: 185px;
   border-radius: 8px;
@@ -207,7 +208,8 @@ html.dark .login-right {
 }
 
 .login-card-logo img {
-  height: 56px;
+  height: 76px;
+  max-width: 280px;
   width: auto;
   max-width: 180px;
   border-radius: 8px;

@@ -52,7 +52,7 @@ html.dark .site-header {
 }
 
 .header-inner {
-  height: 70px;
+  height: 82px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -67,9 +67,9 @@ html.dark .site-header {
 }
 
 .header-brand img {
-  height: 50px;
+  height: 68px;
   width: auto;
-  max-width: 220px;
+  max-width: 280px;
   object-fit: contain;
   border-radius: 6px;
   display: block;

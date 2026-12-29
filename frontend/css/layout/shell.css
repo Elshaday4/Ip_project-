@@ -35,9 +35,9 @@
 }
 
 .sidebar-brand img {
-  height: 48px;
+  height: 64px;
   width: auto;
-  max-width: 195px;
+  max-width: 210px;
   border-radius: 6px;
   object-fit: contain;
   background: transparent;
