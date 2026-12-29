@@ -27,6 +27,7 @@ export const EXPENSE_CATEGORIES = Object.freeze([
 
 export const PACKAGE_OPTIONS = Object.freeze({
   Carton: [
+    { label: '4 units', size: 4 },
     { label: '6 units', size: 6 },
     { label: '12 units', size: 12 },
     { label: '24 units', size: 24 },
@@ -52,10 +53,17 @@ export const PACKAGE_OPTIONS = Object.freeze({
     { label: 'Dozen (12 bottles)', size: 12 },
     { label: 'Half Dozen (6 bottles)', size: 6 },
   ],
+  Dozen: [
+    { label: 'Dozen (12 units)', size: 12 },
+    { label: 'Half Dozen (6 units)', size: 6 },
+  ],
+  'Half Dozen': [
+    { label: 'Half Dozen (6 units)', size: 6 },
+  ],
 });
 
 export const CATEGORY_UNITS = Object.freeze({
-  Liquid: ['Liter', 'Carton'],
+  Liquid: ['Liter', 'Carton', 'Dozen'],
   Solid: ['Kilogram (kg)', 'Carton', 'Dozen', 'Half Dozen'],
   Other: ['pcs', 'Pack', 'Box', 'Carton', 'Dozen', 'Half Dozen', 'Kilogram (kg)', 'Liter'],
 });

@@ -1658,6 +1658,13 @@ function buildProcurementRowHtml(index, existing = null, products = [], categori
           <select class="form-control prc-package-size">${packageOptionsHtml(unit, existing?.product_name || '', existing?.package_size || '')}</select>
         </div>
       </div>
+      <div class="form-group prc-liter-group ${cat === 'Liquid' && (unit === 'Dozen' || unit === 'Carton') ? '' : 'hidden'}">
+        <label class="form-label">Bottle Liter Size (for Liquid Dozen / Carton)</label>
+        <select class="form-control prc-liter-size">
+          <option value="">Select liter size...</option>
+          ${(PACKAGE_OPTIONS.Liter || []).map((opt) => `<option value="${opt.size}">${escapeHtml(opt.label)}</option>`).join('')}
+        </select>
+      </div>
       <div class="form-row">
         <div class="form-group"><label class="form-label">Packages Purchased (Qty) *</label><input class="form-control prc-qty" type="number" step="0.01" min="0.01" required value="${existing?.quantity ?? ''}" /></div>
         <div class="form-group"><label class="form-label">Package Variant Created / Updated</label><input class="form-control prc-base-qty mono" readonly value="${escapeHtml(existing?.package_label || '')}" placeholder="e.g. Carton — 6 units" /></div>
@@ -1720,10 +1727,18 @@ function openProcurementModal(existing, products, categories, onSaved) {
       const multiBtn = overlay.querySelector('#prc-mode-multi');
 
       function buildRowVariantLabel(card) {
+        const catVal = card.querySelector('.prc-category')?.value || '';
         const unitVal = card.querySelector('.prc-unit')?.value || 'Unit';
         const pkgSel = card.querySelector('.prc-package-size');
         const pkgLabelText = pkgSel?.options[pkgSel.selectedIndex]?.text || '';
         const pkgSize = Number(pkgSel?.value || 1);
+        const literSel = card.querySelector('.prc-liter-size');
+        const literVal = literSel?.value || '';
+
+        if (catVal === 'Liquid' && (unitVal === 'Dozen' || unitVal === 'Carton') && literVal) {
+          const basePart = pkgSize !== 1 && pkgLabelText ? pkgLabelText : (unitVal === 'Dozen' ? 'Dozen (12 units)' : unitVal);
+          return `${unitVal} — ${literVal} L (${basePart})`;
+        }
         if (pkgSize !== 1 && pkgLabelText) {
           return `${unitVal} — ${pkgLabelText}`;
         }
@@ -1774,6 +1789,15 @@ function openProcurementModal(existing, products, categories, onSaved) {
           if (pkgSel) {
             pkgSel.innerHTML = packageOptionsHtml(unitSel.value, nameInput?.value || '');
           }
+          const literGroup = card.querySelector('.prc-liter-group');
+          if (literGroup) {
+            const showLiter = catSel.value === 'Liquid' && (unitSel.value === 'Dozen' || unitSel.value === 'Carton');
+            literGroup.classList.toggle('hidden', !showLiter);
+            if (!showLiter) {
+              const literSel = card.querySelector('.prc-liter-size');
+              if (literSel) literSel.value = '';
+            }
+          }
         }
 
         catSel.addEventListener('change', () => {
@@ -1792,6 +1816,7 @@ function openProcurementModal(existing, products, categories, onSaved) {
           }
         });
         pkgSel?.addEventListener('change', () => calcRow(card));
+        card.querySelector('.prc-liter-size')?.addEventListener('change', () => calcRow(card));
 
         addCatBtn?.addEventListener('click', async () => {
           const val = (prodCatInput?.value || '').trim();
@@ -1883,15 +1908,19 @@ function openProcurementModal(existing, products, categories, onSaved) {
             return showToast(`Selling price must be greater than Cost Per Package (${formatETB(cpu)}) for ${name}`, 'warning');
           }
 
+          const catVal = card.querySelector('.prc-category').value;
+          const literVal = card.querySelector('.prc-liter-size')?.value || '';
+          const hasLiquidDozenLiter = catVal === 'Liquid' && (unitVal === 'Dozen' || unitVal === 'Carton') && Boolean(literVal);
+
           const obj = {
             product_name: name,
             company_name: company,
-            category: card.querySelector('.prc-prod-category')?.value.trim() || card.querySelector('.prc-category').value,
+            category: card.querySelector('.prc-prod-category')?.value.trim() || catVal,
             unit: unitVal,
             package_type: unitVal,
             package_label: variantLabel,
-            package_size_value: pkgSize,
-            package_size_unit: /liter/i.test(unitVal) ? 'L' : /kilo|kg/i.test(unitVal) ? 'kg' : 'units',
+            package_size_value: hasLiquidDozenLiter ? Number(literVal) : pkgSize,
+            package_size_unit: hasLiquidDozenLiter || /liter/i.test(unitVal) ? 'L' : /kilo|kg/i.test(unitVal) ? 'kg' : 'units',
             units_per_package: pkgSize,
             quantity: qty,
             buy_cost_total: buyTotal,
