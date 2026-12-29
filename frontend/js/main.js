@@ -119,7 +119,8 @@ document.querySelectorAll('[data-open-role-chooser]').forEach((btn) => {
   });
 });
 
-// Auto-open role chooser when redirected back via "Change side"
+// Auto-open role chooser once when redirected back via "Change side", then clean URL so refresh won't re-open it
 if (new URLSearchParams(window.location.search).get('choose') === 'role') {
+  window.history.replaceState({}, '', window.location.pathname);
   openRoleChooserModal();
 }

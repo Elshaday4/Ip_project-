@@ -42,7 +42,7 @@ body.landing-page {
 }
 
 html.dark .site-header {
-  background: rgba(13, 28, 48, 0.9);
+  background: var(--sidebar-bg);
   border-bottom-color: var(--sidebar-border);
   color: var(--text);
 }
@@ -67,9 +67,9 @@ html.dark .site-header {
 }
 
 .header-brand img {
-  height: 36px;
+  height: 50px;
   width: auto;
-  max-width: 155px;
+  max-width: 220px;
   object-fit: contain;
   border-radius: 6px;
   display: block;
@@ -228,7 +228,7 @@ html.dark .mobile-nav-toggle {
 
 html.dark .hero-section {
   background:
-    radial-gradient(circle at 82% 18%, rgba(198, 244, 50, 0.12), transparent 42%),
+    radial-gradient(circle at 82% 18%, rgba(34, 197, 94, 0.14), transparent 42%),
     radial-gradient(circle at 12% 85%, rgba(251, 146, 60, 0.08), transparent 36%),
     var(--bg);
 }
