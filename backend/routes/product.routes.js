@@ -29,6 +29,7 @@ router.put(
   handleValidationErrors,
   asyncHandler(productController.update)
 );
+router.patch('/:id/activate', authorize(ROLES.OWNER), asyncHandler(productController.activate));
 router.delete('/:id', authorize(ROLES.OWNER), asyncHandler(productController.remove));
 
 export default router;

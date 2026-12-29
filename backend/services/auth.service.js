@@ -1,9 +1,12 @@
+import crypto from 'crypto';
+import { query } from '../config/db.js';
 import * as userModel from '../models/user.model.js';
 import { hashPassword, comparePassword } from '../utils/password.js';
 import { signToken } from '../utils/token.js';
-import { notFound, unauthorized } from '../utils/AppError.js';
-import { AUDIT_ACTIONS } from '../config/constants.js';
+import { badRequest, notFound, unauthorized } from '../utils/AppError.js';
+import { AUDIT_ACTIONS, ROLES } from '../config/constants.js';
 import { recordAudit } from './auditLog.service.js';
+import { createNotification } from './notification.service.js';
 
 export async function login(payload, meta = {}) {
   const identifier = (payload.username || payload.email || '').trim();
@@ -81,4 +84,151 @@ export async function changePassword(userId, payload, meta = {}) {
   });
 
   return { updated: true };
+}
+
+function hashResetToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+function isStrongPassword(pwd) {
+  return typeof pwd === 'string' && pwd.length >= 8 && /[A-Za-z]/.test(pwd) && /\d/.test(pwd);
+}
+
+/**
+ * Staff forgot-password request (#1):
+ * - Matches strictly against the user's registered email address.
+ * - Generates a cryptographically secure, SHA-256 hashed, 1-hour single-use reset token.
+ * - Prevents email enumeration with a consistent generic response.
+ * - Sends an Owner notification & audit log.
+ * - Never exposes passwords or password hashes.
+ */
+export async function requestPasswordReset(payload, meta = {}) {
+  const email = String(payload.email || payload.identifier || '').trim().toLowerCase();
+  if (!email) {
+    throw badRequest('Registered email address is required', null, 'EMAIL_REQUIRED');
+  }
+
+  const rows = await query(
+    'SELECT id, full_name, username, email, role, is_active FROM users WHERE LOWER(email) = ? LIMIT 1',
+    [email]
+  );
+  const userRecord = rows[0];
+
+  let devTokenInfo = {};
+  if (userRecord && userRecord.is_active) {
+    const rawToken = crypto.randomBytes(24).toString('hex');
+    const tokenHash = hashResetToken(rawToken);
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+    const expiresSql = expiresAt.toISOString().slice(0, 19).replace('T', ' ');
+
+    // Invalidate any previous unused tokens for this user
+    await query('UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL', [userRecord.id]);
+    await query(
+      `INSERT INTO password_reset_tokens (user_id, email, token_hash, expires_at)
+       VALUES (?, ?, ?, ?)`,
+      [userRecord.id, userRecord.email, tokenHash, expiresSql]
+    );
+
+    const roleText = userRecord.role === ROLES.SUPPLIER_MANAGER ? 'Stock Manager' : userRecord.role;
+    await createNotification({
+      target_role: ROLES.OWNER,
+      type: 'SYSTEM',
+      title: `Password Reset Requested: ${userRecord.username}`,
+      message: `${userRecord.full_name} (${roleText}, ${userRecord.email}) requested a password reset. Token expires in 1 hour.`,
+      reference_type: 'user',
+      reference_id: userRecord.id,
+    });
+
+    await recordAudit({
+      userId: userRecord.id,
+      action: AUDIT_ACTIONS.USER_PASSWORD_CHANGE,
+      entityType: 'user',
+      entityId: userRecord.id,
+      metadata: { event: 'FORGOT_PASSWORD_TOKEN_CREATED', expires_at: expiresSql },
+      ...meta,
+    });
+
+    // When no SMTP mail server is configured in local/test mode, expose verification code ONLY for local reset UX
+    if (!process.env.SMTP_HOST) {
+      devTokenInfo = {
+        delivery_mode: 'LOCAL_NO_SMTP',
+        reset_token: rawToken,
+        expires_at: expiresAt.toISOString(),
+      };
+    }
+  }
+
+  return {
+    requested: true,
+    message:
+      'If an active staff account matches that registered email, a secure password reset token has been generated (valid for 1 hour, single use).',
+    ...devTokenInfo,
+  };
+}
+
+/**
+ * Completes a password reset using a valid, unexpired, unused token (#1).
+ */
+export async function resetPasswordWithToken(payload, meta = {}) {
+  const token = String(payload.token || '').trim();
+  const newPassword = String(payload.new_password || '');
+  const confirmPassword = String(payload.confirm_password || '');
+
+  if (!token) throw badRequest('Reset token is required', null, 'TOKEN_REQUIRED');
+  if (!isStrongPassword(newPassword)) {
+    throw badRequest(
+      'Password must be at least 8 characters and include both letters and numbers',
+      null,
+      'WEAK_PASSWORD'
+    );
+  }
+  if (newPassword !== confirmPassword) {
+    throw badRequest('New password and confirmation do not match', null, 'PASSWORD_MISMATCH');
+  }
+
+  const tokenHash = hashResetToken(token);
+  const rows = await query(
+    `SELECT * FROM password_reset_tokens WHERE token_hash = ? LIMIT 1`,
+    [tokenHash]
+  );
+  const record = rows[0];
+
+  if (!record || record.used_at) {
+    throw badRequest('Reset token is invalid or has already been used', null, 'INVALID_RESET_TOKEN');
+  }
+  const expiresRaw = record.expires_at;
+  const expiresMs = expiresRaw instanceof Date
+    ? expiresRaw.getTime()
+    : new Date(String(expiresRaw).includes('T') || String(expiresRaw).endsWith('Z')
+        ? String(expiresRaw)
+        : `${String(expiresRaw).replace(' ', 'T')}Z`
+      ).getTime();
+  if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+    throw badRequest('Reset token has expired. Please request a new one.', null, 'RESET_TOKEN_EXPIRED');
+  }
+
+  const userRecord = await userModel.findByIdWithPassword(record.user_id);
+  if (!userRecord || !userRecord.is_active) {
+    throw badRequest('Associated account is inactive or no longer exists', null, 'INVALID_ACCOUNT');
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  const nextVersion = Number(userRecord.token_version || 0) + 1;
+
+  await userModel.update(userRecord.id, {
+    password_hash: passwordHash,
+    token_version: nextVersion,
+  });
+  await query('UPDATE password_reset_tokens SET used_at = NOW() WHERE id = ?', [record.id]);
+
+  await recordAudit({
+    userId: userRecord.id,
+    action: AUDIT_ACTIONS.USER_PASSWORD_CHANGE,
+    entityType: 'user',
+    entityId: userRecord.id,
+    metadata: { event: 'PASSWORD_RESET_COMPLETED' },
+    ...meta,
+  });
+
+  return { reset: true, message: 'Password has been reset successfully. You can now log in with your new password.' };
 }

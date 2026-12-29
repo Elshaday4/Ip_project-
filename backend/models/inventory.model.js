@@ -4,13 +4,15 @@ export async function createMovement(data, connection = null) {
   const movementDate = data.movement_date || new Date().toISOString().slice(0, 10);
   const result = await query(
     `INSERT INTO inventory_movements (
-      product_id, movement_type, quantity, quantity_before, quantity_after,
+      product_id, variant_id, variant_label, movement_type, quantity, quantity_before, quantity_after,
       unit_cost, transport_expense, loading_expense, other_expense, total_acquisition_cost,
       supplier_id, reason, damage_or_expiry_details, movement_date,
       reference_type, reference_id, performed_by
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       data.product_id,
+      data.variant_id || null,
+      data.variant_label || null,
       data.movement_type,
       data.quantity,
       data.quantity_before,
@@ -35,7 +37,7 @@ export async function createMovement(data, connection = null) {
 }
 
 export async function findMovements(
-  { productId, supplierId, movementType, startDate, endDate, limit = 20, offset = 0 } = {},
+  { productId, variantId, supplierId, movementType, startDate, endDate, limit = 20, offset = 0 } = {},
   connection = null
 ) {
   const where = [];
@@ -44,6 +46,10 @@ export async function findMovements(
   if (productId) {
     where.push('im.product_id = ?');
     params.push(Number(productId));
+  }
+  if (variantId) {
+    where.push('im.variant_id = ?');
+    params.push(Number(variantId));
   }
   if (supplierId) {
     where.push('im.supplier_id = ?');

@@ -38,3 +38,17 @@ export async function updateStatus(req, res) {
   );
   return sendSuccess(res, record, 'Borrow ID status updated');
 }
+
+export async function predictions(req, res) {
+  const data = await borrowIdService.getEligibleCandidates({
+    min_purchases: req.query.min_purchases,
+    min_total_spent: req.query.min_total_spent,
+    max_days_since_last: req.query.max_days_since_last,
+  });
+  return sendSuccess(res, data);
+}
+
+export async function autoEvaluate(req, res) {
+  const data = await borrowIdService.autoEvaluateAndIssueBorrowIds(req.body || {}, req.user, getRequestMeta(req));
+  return sendSuccess(res, data, `Issued ${data.issued_count} new Borrow ID(s)`);
+}

@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>POS Register — SuqFlow (ሱቅፍሎው)</title>
+  <title>Cashier Dashboard — SuqFlow (ሱቅፍሎው)</title>
+  <link rel="icon" type="image/png" href="/assets/images/logo/suqflow-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Noto+Sans+Ethiopic:wght@400;600;700&family=Radio+Canada+Big:wght@400;500;600;700&family=Red+Hat+Text:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -14,64 +15,100 @@
   <link rel="stylesheet" href="/css/pages/cashier.css" />
 </head>
 <body>
-  <div class="role-shell">
-    <!-- Top Header Bar -->
-    <header class="role-topbar">
-      <div class="role-topbar-brand">
+  <div class="app-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+    <!-- Responsive Sidebar Menu -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
         <img src="/assets/images/logo/suqflow-logo.png" alt="SuqFlow" />
-        <div class="role-topbar-meta">
-          <h1>POS Register</h1>
-          <p id="cashier-meta">Cashier &bull; Loading...</p>
+        <div class="sidebar-brand-title">
+          <span class="am">ሱቅፍሎው</span>
         </div>
+        <button type="button" id="sidebar-collapse-btn" class="sidebar-collapse-btn" aria-label="Collapse sidebar" title="Collapse sidebar">
+          <span class="material-symbols-outlined">left_panel_close</span>
+        </button>
       </div>
 
-      <nav class="role-nav-pills" id="cashier-nav">
-        <button type="button" class="role-nav-pill active" data-view="pos">Sell</button>
-        <button type="button" class="role-nav-pill" data-view="history">Sales List</button>
-        <button type="button" class="role-nav-pill" data-view="deliveries">Sold Orders</button>
-        <button type="button" class="role-nav-pill" data-view="debts">Customers &amp; Credit</button>
-        <button type="button" class="role-nav-pill" data-view="requests">Ask for Item</button>
-        <button type="button" class="role-nav-pill" data-view="closing">Daily Report</button>
+      <nav class="sidebar-nav" id="cashier-nav" aria-label="Cashier navigation">
+        <div class="nav-group-label">Sales</div>
+        <button type="button" class="nav-item active" data-view="pos" title="Sell">
+          <span class="nav-item-left"><span class="material-symbols-outlined">point_of_sale</span><span class="nav-label">Sell</span></span>
+        </button>
+        <button type="button" class="nav-item" data-view="history" title="Sales List">
+          <span class="nav-item-left"><span class="material-symbols-outlined">receipt_long</span><span class="nav-label">Sales List</span></span>
+        </button>
+
+        <div class="nav-group-label">Orders &amp; Credit</div>
+        <button type="button" class="nav-item" data-view="deliveries" title="Sold Orders">
+          <span class="nav-item-left"><span class="material-symbols-outlined">fact_check</span><span class="nav-label">Sold Orders</span></span>
+        </button>
+        <button type="button" class="nav-item" data-view="debts" title="Customers &amp; Credit">
+          <span class="nav-item-left"><span class="material-symbols-outlined">account_balance_wallet</span><span class="nav-label">Customers &amp; Credit</span></span>
+        </button>
+
+        <div class="nav-group-label">Closing</div>
+        <button type="button" class="nav-item" data-view="closing" title="Daily Report">
+          <span class="nav-item-left"><span class="material-symbols-outlined">assignment_turned_in</span><span class="nav-label">Daily Report</span></span>
+        </button>
       </nav>
 
-      <div class="flex items-center gap-2">
-        <button type="button" id="notif-btn" class="btn btn-icon btn-icon-dark" aria-label="Notifications">
-          <span class="material-symbols-outlined">notifications</span>
-          <span id="notif-badge" class="icon-badge-dot hidden">0</span>
-        </button>
-        <button type="button" class="btn btn-icon btn-icon-dark" data-theme-toggle aria-label="Toggle theme">
-          <span class="material-symbols-outlined">dark_mode</span>
-        </button>
-        <button type="button" id="logout-btn" class="role-logout-btn">
-          <span class="material-symbols-outlined" style="font-size:18px">logout</span>
-          Logout
+      <div class="sidebar-footer">
+        <button type="button" id="logout-btn" class="btn-logout-sidebar" title="Logout">
+          <span class="material-symbols-outlined">logout</span>
+          <span class="nav-label">Logout</span>
         </button>
       </div>
-    </header>
+    </aside>
 
-    <!-- Cashier Daily Summary Strip -->
-    <section class="summary-strip" id="cashier-strip">
-      <div class="summary-strip-item">
-        <div class="label">Today's Sales</div>
-        <div class="value text-success" id="strip-total">ETB 0.00</div>
-      </div>
-      <div class="summary-strip-item">
-        <div class="label">Cash &amp; Bank Collected</div>
-        <div class="value" id="strip-collected">ETB 0.00</div>
-      </div>
-      <div class="summary-strip-item">
-        <div class="label">Credit / Borrow Sales</div>
-        <div class="value text-warning" id="strip-credit">ETB 0.00</div>
-      </div>
-      <div class="summary-strip-item">
-        <div class="label">Transactions</div>
-        <div class="value" id="strip-count">0 Sales</div>
-      </div>
-    </section>
+    <!-- Main Content -->
+    <div class="app-main">
+      <header class="topbar">
+        <div class="flex items-center gap-3">
+          <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open menu">
+            <span class="material-symbols-outlined">menu</span>
+          </button>
+          <div class="topbar-title">
+            <h1 id="page-title">Sell</h1>
+            <p id="cashier-meta">Cashier &bull; Loading...</p>
+          </div>
+        </div>
 
-    <main class="page-content" id="cashier-view">
-      <div class="empty-state"><p>Loading POS register...</p></div>
-    </main>
+        <div class="topbar-actions">
+          <button type="button" id="notif-btn" class="btn btn-icon" aria-label="Notifications">
+            <span class="material-symbols-outlined">notifications</span>
+            <span id="notif-badge" class="icon-badge-dot hidden">0</span>
+          </button>
+          <button type="button" class="btn btn-icon" data-theme-toggle aria-label="Toggle theme">
+            <span class="material-symbols-outlined">dark_mode</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Cashier Daily Summary Strip -->
+      <section class="summary-strip" id="cashier-strip">
+        <div class="summary-strip-item">
+          <div class="label">Today's Sales</div>
+          <div class="value text-success" id="strip-total">ETB 0.00</div>
+        </div>
+        <div class="summary-strip-item">
+          <div class="label">Cash &amp; Bank Collected</div>
+          <div class="value" id="strip-collected">ETB 0.00</div>
+        </div>
+        <div class="summary-strip-item">
+          <div class="label">Credit / Borrow Sales</div>
+          <div class="value text-warning" id="strip-credit">ETB 0.00</div>
+        </div>
+        <div class="summary-strip-item">
+          <div class="label">Transactions</div>
+          <div class="value" id="strip-count">0 Sales</div>
+        </div>
+      </section>
+
+      <main class="page-content" id="cashier-view">
+        <div class="empty-state"><p>Loading cashier dashboard...</p></div>
+      </main>
+    </div>
   </div>
   <script type="module" src="/js/cashier/dashboard.js"></script>
 </body>

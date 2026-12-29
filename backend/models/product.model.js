@@ -1,8 +1,14 @@
 import { query } from '../config/db.js';
+import { computeLowStockMetrics } from '../utils/packages.js';
+
+function enrichProduct(row) {
+  if (!row) return null;
+  return { ...row, ...computeLowStockMetrics(row) };
+}
 
 export async function findById(id, connection = null) {
   const rows = await query('SELECT * FROM products WHERE id = ?', [id], connection);
-  return rows[0] || null;
+  return enrichProduct(rows[0] || null);
 }
 
 export async function findByIdForUpdate(id, connection) {
@@ -55,17 +61,22 @@ export async function findAll(
     [...params, limit, offset],
     connection
   );
-  return { rows, total: Number(countRows[0]?.total || 0) };
+  let enriched = rows.map(enrichProduct);
+  if (lowStock === true || lowStock === 'true' || lowStock === '1') {
+    enriched = enriched.filter((p) => p.is_low_stock || p.is_out_of_stock);
+  }
+  return { rows: enriched, total: Number(countRows[0]?.total || 0) };
 }
 
 export async function findLowStock(connection = null) {
-  return query(
+  const rows = await query(
     `SELECT * FROM products
-     WHERE is_active = 1 AND stock_quantity <= reorder_level
+     WHERE is_active = 1
      ORDER BY stock_quantity ASC, name ASC`,
     [],
     connection
   );
+  return rows.map(enrichProduct).filter((p) => p.is_low_stock || p.is_out_of_stock);
 }
 
 export async function create(data, connection = null) {

@@ -1,10 +1,10 @@
 import { body } from 'express-validator';
-import { EXPENSE_CATEGORIES, REPAYMENT_METHODS } from '../config/constants.js';
+import { MANUAL_EXPENSE_CATEGORIES, REPAYMENT_METHODS } from '../config/constants.js';
 
 export const createExpenseValidator = [
   body('category')
-    .isIn(EXPENSE_CATEGORIES)
-    .withMessage(`category must be one of: ${EXPENSE_CATEGORIES.join(', ')}`),
+    .isIn(MANUAL_EXPENSE_CATEGORIES)
+    .withMessage(`category must be one of: ${MANUAL_EXPENSE_CATEGORIES.join(', ')} (Transport and Loading are managed inside Buy Requests)`),
   body('title').isString().trim().notEmpty().withMessage('Expense title is required'),
   body('amount').isFloat({ gt: 0 }).withMessage('amount must be greater than zero'),
   body('payment_method')
@@ -19,8 +19,8 @@ export const createExpenseValidator = [
 export const updateExpenseValidator = [
   body('category')
     .optional()
-    .isIn(EXPENSE_CATEGORIES)
-    .withMessage(`category must be one of: ${EXPENSE_CATEGORIES.join(', ')}`),
+    .isIn(MANUAL_EXPENSE_CATEGORIES)
+    .withMessage(`category must be one of: ${MANUAL_EXPENSE_CATEGORIES.join(', ')} (Transport and Loading are managed inside Buy Requests)`),
   body('title').optional().isString().trim().notEmpty().withMessage('title cannot be empty'),
   body('amount').optional().isFloat({ gt: 0 }).withMessage('amount must be greater than zero'),
   body('payment_method')

@@ -172,3 +172,22 @@ export async function deactivateProduct(id, actor, meta = {}) {
 
   return deactivated;
 }
+
+export async function reactivateProduct(id, actor, meta = {}) {
+  const existing = await productModel.findById(id);
+  if (!existing) throw notFound('Product not found');
+  if (existing.is_active) return existing;
+
+  const reactivated = await productModel.update(id, { is_active: true });
+
+  await recordAudit({
+    userId: actor.id,
+    action: AUDIT_ACTIONS.PRODUCT_REACTIVATE,
+    entityType: 'product',
+    entityId: id,
+    metadata: { sku: existing.sku, name: existing.name },
+    ...meta,
+  });
+
+  return reactivated;
+}

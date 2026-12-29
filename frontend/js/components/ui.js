@@ -56,8 +56,15 @@ export function statusBadge(status) {
     REJECTED: 'badge-danger',
     ACTIVE: 'badge-success',
     INACTIVE: 'badge-neutral',
+    PARTIALLY_DELIVERED: 'badge-warning',
+    NOT_DELIVERED: 'badge-danger',
+    WRONG_ITEM: 'badge-danger',
+    LOW_STOCK: 'badge-warning',
+    OUT_OF_STOCK: 'badge-danger',
+    NORMAL: 'badge-success',
   };
-  return `<span class="badge ${map[s] || 'badge-neutral'}">${escapeHtml(s.replace(/_/g, ' '))}</span>`;
+  const displayLabel = s === 'BORROW' ? 'CREDIT' : s.replace(/_/g, ' ');
+  return `<span class="badge ${map[s] || 'badge-neutral'}">${escapeHtml(displayLabel)}</span>`;
 }
 
 let toastContainer = null;

@@ -50,3 +50,14 @@ export async function cancel(req, res) {
   const sale = await saleService.cancelSale(Number(req.params.id), req.body, req.user, getRequestMeta(req));
   return sendSuccess(res, sale, 'Sale cancelled and stock restored successfully');
 }
+
+export async function cancelItem(req, res) {
+  const result = await saleService.cancelSaleItem(
+    Number(req.params.id),
+    Number(req.params.itemId),
+    req.body,
+    req.user,
+    getRequestMeta(req)
+  );
+  return sendSuccess(res, result, 'Item cancellation processed and stock restored');
+}

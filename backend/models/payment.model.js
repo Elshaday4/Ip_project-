@@ -29,6 +29,18 @@ export async function createAllocation(data, connection = null) {
   return result.insertId;
 }
 
+export async function findAllocationsBySaleId(saleId, connection = null) {
+  return query(
+    `SELECT pa.*, c.full_name AS customer_name
+     FROM payment_allocations pa
+     LEFT JOIN customers c ON c.id = pa.customer_id
+     WHERE pa.sale_id = ?
+     ORDER BY pa.id ASC`,
+    [saleId],
+    connection
+  );
+}
+
 export async function reverseBySaleId(saleId, connection = null) {
   await query(
     `UPDATE payments SET status = 'REVERSED', reversed_at = NOW() WHERE sale_id = ?`,

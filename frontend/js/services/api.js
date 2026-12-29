@@ -39,7 +39,7 @@ export async function apiRequest(path, { method = 'GET', body = undefined, skipA
       localStorage.removeItem(STORAGE_KEYS.TOKEN);
       localStorage.removeItem(STORAGE_KEYS.USER);
       if (!window.location.pathname.endsWith('/login.html')) {
-        window.location.href = '/login.html';
+        window.location.replace('/login.html');
       }
     }
     const errObj = payload?.error || {};
@@ -61,6 +61,10 @@ export const api = {
   // Auth
   login: (username, password) =>
     apiRequest('/auth/login', { method: 'POST', body: { username, password }, skipAuthRedirect: true }),
+  forgotPassword: (email) =>
+    apiRequest('/auth/forgot-password', { method: 'POST', body: { email }, skipAuthRedirect: true }),
+  resetPassword: (data) =>
+    apiRequest('/auth/reset-password', { method: 'POST', body: data, skipAuthRedirect: true }),
   logout: () => apiRequest('/auth/logout', { method: 'POST', skipAuthRedirect: true }),
   me: () => apiRequest('/auth/me'),
   changePassword: (current_password, new_password) =>
@@ -79,6 +83,7 @@ export const api = {
   createProduct: (data) => apiRequest('/products', { method: 'POST', body: data }),
   updateProduct: (id, data) => apiRequest(`/products/${id}`, { method: 'PUT', body: data }),
   deactivateProduct: (id) => apiRequest(`/products/${id}`, { method: 'DELETE' }),
+  activateProduct: (id) => apiRequest(`/products/${id}/activate`, { method: 'PATCH' }),
 
   // Customers
   listCustomers: (params) => apiRequest(`/customers${buildQuery(params)}`),
@@ -98,24 +103,37 @@ export const api = {
   productIn: (data) => apiRequest('/inventory/in', { method: 'POST', body: data }),
   productOut: (data) => apiRequest('/inventory/out', { method: 'POST', body: data }),
 
+  // Product Categories (reusable + custom)
+  listCategories: (search = '') => apiRequest(`/categories${buildQuery(search ? { search } : {})}`),
+  createCategory: (name) => apiRequest('/categories', { method: 'POST', body: { name } }),
+
   // Sales
   listSales: (params) => apiRequest(`/sales${buildQuery(params)}`),
   listSaleItems: (params) => apiRequest(`/sales/items${buildQuery(params)}`),
   getSale: (id) => apiRequest(`/sales/${id}`),
   createSale: (data) => apiRequest('/sales', { method: 'POST', body: data }),
   cancelSale: (id, reason) => apiRequest(`/sales/${id}/cancel`, { method: 'POST', body: { reason } }),
+  cancelSaleItem: (saleId, itemId, reason, quantity = undefined) =>
+    apiRequest(`/sales/${saleId}/items/${itemId}/cancel`, { method: 'POST', body: { reason, quantity } }),
 
-  // Owner-issued Borrow IDs
+  // Owner-issued Borrow IDs & Prediction
   listBorrowIds: (params) => apiRequest(`/borrow-ids${buildQuery(params)}`),
+  predictBorrowEligibility: (params) => apiRequest(`/borrow-ids/predictions${buildQuery(params)}`),
+  autoEvaluateBorrowIds: (data) => apiRequest('/borrow-ids/auto-evaluate', { method: 'POST', body: data }),
   issueBorrowId: (data) => apiRequest('/borrow-ids', { method: 'POST', body: data }),
   updateBorrowIdStatus: (id, data) => apiRequest(`/borrow-ids/${id}/status`, { method: 'PATCH', body: data }),
   validateBorrowId: (code) => apiRequest(`/borrow-ids/validate/${encodeURIComponent(code)}`),
+
+  // Annual Tax Savings Reserve (Owner)
+  getTaxSettings: () => apiRequest('/tax-settings'),
+  saveTaxSettings: (data) => apiRequest('/tax-settings', { method: 'PUT', body: data }),
 
   // Owner Procurements
   listProcurements: (params) => apiRequest(`/procurements${buildQuery(params)}`),
   createProcurement: (data) => apiRequest('/procurements', { method: 'POST', body: data }),
   updateProcurement: (id, data) => apiRequest(`/procurements/${id}`, { method: 'PUT', body: data }),
   confirmProcurement: (id) => apiRequest(`/procurements/${id}/confirm`, { method: 'POST' }),
+  receiveProcurement: (id, data) => apiRequest(`/procurements/${id}/receive`, { method: 'POST', body: data }),
   reportProcurementMismatch: (id, reason) =>
     apiRequest(`/procurements/${id}/mismatch`, { method: 'POST', body: { reason } }),
 
@@ -153,6 +171,16 @@ export const api = {
 
   // Audit Logs
   listAuditLogs: (params) => apiRequest(`/audit-logs${buildQuery(params)}`),
+
+  // Product Package Variants
+  listVariants: (params) => apiRequest(`/variants${buildQuery(params)}`),
+  getVariant: (id) => apiRequest(`/variants/${id}`),
+  getVariantByBarcode: (barcode) => apiRequest(`/variants/barcode/${encodeURIComponent(barcode)}`),
+  lowStockVariants: () => apiRequest('/variants/low-stock'),
+  createVariant: (data) => apiRequest('/variants', { method: 'POST', body: data }),
+  updateVariant: (id, data) => apiRequest(`/variants/${id}`, { method: 'PUT', body: data }),
+  deactivateVariant: (id) => apiRequest(`/variants/${id}`, { method: 'DELETE' }),
+  activateVariant: (id) => apiRequest(`/variants/${id}/activate`, { method: 'PATCH' }),
 
   // Reports
   dashboardReport: () => apiRequest('/reports/dashboard'),

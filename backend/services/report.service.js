@@ -1,5 +1,6 @@
 import * as reportModel from '../models/report.model.js';
 import * as productModel from '../models/product.model.js';
+import * as variantModel from '../models/variant.model.js';
 import { roundMoney } from '../utils/money.js';
 
 function isoDate(d) {
@@ -43,9 +44,14 @@ export async function getFinancialSummary({ startDate, endDate } = {}) {
 
   const cashFromRepayments = extractByMethod(repayments, 'CASH');
   const bankFromRepayments = extractByMethod(repayments, 'BANK');
+  const totalRepaid = roundMoney(cashFromRepayments + bankFromRepayments);
 
   const cashCollected = roundMoney(cashFromSales + cashFromRepayments);
   const bankCollected = roundMoney(bankFromSales + bankFromRepayments);
+
+  // Outstanding credit properly accounts for repayments (#13)
+  const outstandingDebt = roundMoney(debtSummary?.total_outstanding || 0);
+  const creditOutstanding = Math.max(0, roundMoney(creditFromSales - totalRepaid));
 
   const totalSales = roundMoney(sales.total_sales);
   const costOfGoodsSold = roundMoney(cogs);
@@ -53,12 +59,42 @@ export async function getFinancialSummary({ startDate, endDate } = {}) {
   const totalExpenses = roundMoney(expenses.total_expenses);
   const netProfit = roundMoney(grossProfit - totalExpenses);
 
+  // Monthly Expense Breakdown (#5) — each category counted exactly once
+  const catSum = (cat) => {
+    const row = (expenses.by_category || []).find((c) => c.category === cat);
+    return roundMoney(row?.total_amount || 0);
+  };
+  const breakdown = {
+    product_cost: costOfGoodsSold,
+    transport: catSum('TRANSPORT'),
+    loading: catSum('LOADING'),
+    utilities: catSum('UTILITIES'),
+    rent: catSum('RENT'),
+    salary: catSum('SALARY'),
+    other: catSum('OTHER'),
+  };
+  breakdown.total_monthly_expense = roundMoney(
+    breakdown.product_cost +
+      breakdown.transport +
+      breakdown.loading +
+      breakdown.utilities +
+      breakdown.rent +
+      breakdown.salary +
+      breakdown.other
+  );
+
+  // Profit / Loss / Break-even (Neutral) (#7)
+  const resultStatus = netProfit > 0 ? 'PROFIT' : netProfit < 0 ? 'LOSS' : 'NEUTRAL';
+
   return {
     period: { startDate: startDate || null, endDate: endDate || null },
     sales: {
       total_transactions: sales.total_transactions,
       total_sales: totalSales,
-      credit_sales: creditFromSales,
+      credit_sales_gross: creditFromSales,
+      credit_repaid: totalRepaid,
+      credit_sales: creditOutstanding,
+      credit_outstanding: creditOutstanding,
       cancelled_transactions: sales.cancelled_transactions,
       cancelled_amount: roundMoney(sales.cancelled_amount),
     },
@@ -69,18 +105,21 @@ export async function getFinancialSummary({ startDate, endDate } = {}) {
       bank_from_sales: bankFromSales,
       bank_from_debt_repayments: bankFromRepayments,
       bank_collected: bankCollected,
+      total_repaid: totalRepaid,
       total_collected: roundMoney(cashCollected + bankCollected),
     },
-    outstanding_debt: roundMoney(debtSummary?.total_outstanding || 0),
+    outstanding_debt: outstandingDebt,
     expenses: {
       total_expenses: totalExpenses,
       count: expenses.expense_count,
       by_category: expenses.by_category,
+      monthly_breakdown: breakdown,
     },
     profitability: {
       cost_of_goods_sold: costOfGoodsSold,
       gross_profit: grossProfit,
       net_profit: netProfit,
+      result_status: resultStatus,
     },
     inventory_valuation: {
       total_products: Number(inventory?.total_products || 0),
@@ -136,22 +175,31 @@ export async function getSalesReport({ startDate, endDate, limit = 10 } = {}) {
 }
 
 export async function getInventoryReport() {
-  const [valuation, lowStock] = await Promise.all([
+  const [valuation, lowStock, variantValuation, lowStockVariants] = await Promise.all([
     reportModel.getInventoryValuation(),
     productModel.findLowStock(),
+    variantModel.getVariantValuation().catch(() => null),
+    variantModel.findLowStock().catch(() => []),
   ]);
-  const costValue = roundMoney(valuation?.cost_value || 0);
-  const retailValue = roundMoney(valuation?.retail_value || 0);
+  const costValue = variantValuation && variantValuation.total_variants > 0
+    ? variantValuation.cost_value
+    : roundMoney(valuation?.cost_value || 0);
+  const retailValue = variantValuation && variantValuation.total_variants > 0
+    ? variantValuation.retail_value
+    : roundMoney(valuation?.retail_value || 0);
   return {
     valuation: {
       total_products: Number(valuation?.total_products || 0),
+      total_variants: Number(variantValuation?.total_variants || 0),
       total_units: Number(valuation?.total_units || 0),
       cost_value: costValue,
       retail_value: retailValue,
       potential_profit: roundMoney(retailValue - costValue),
-      low_stock_count: Number(valuation?.low_stock_count || 0),
-      out_of_stock_count: Number(valuation?.out_of_stock_count || 0),
+      low_stock_count: Number(variantValuation?.low_stock_count ?? valuation?.low_stock_count ?? 0),
+      out_of_stock_count: Number(variantValuation?.out_of_stock_count ?? valuation?.out_of_stock_count ?? 0),
+      note: 'Total stock value sums monetary value per variant — incompatible package quantities are never combined.',
     },
     low_stock_products: lowStock,
+    low_stock_variants: lowStockVariants,
   };
 }

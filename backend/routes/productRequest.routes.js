@@ -18,7 +18,7 @@ router.get('/', asyncHandler(productRequestController.list));
 router.get('/:id', asyncHandler(productRequestController.getById));
 router.post(
   '/',
-  authorize(ROLES.CASHIER, ROLES.OWNER),
+  authorize(ROLES.CASHIER, ROLES.SUPPLIER_MANAGER, ROLES.OWNER),
   createProductRequestValidator,
   handleValidationErrors,
   asyncHandler(productRequestController.create)

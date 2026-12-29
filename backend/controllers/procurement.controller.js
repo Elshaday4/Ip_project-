@@ -53,3 +53,13 @@ export async function mismatch(req, res) {
   );
   return sendSuccess(res, record, 'Mismatch reported to Owner. Stock was not updated.');
 }
+
+export async function receive(req, res) {
+  const result = await procurementService.receiveProcurement(
+    Number(req.params.id),
+    req.body,
+    req.user,
+    getRequestMeta(req)
+  );
+  return sendSuccess(res, result, result.message || 'Receiving status recorded');
+}

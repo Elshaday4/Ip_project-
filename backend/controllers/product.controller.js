@@ -47,6 +47,11 @@ export async function update(req, res) {
   return sendSuccess(res, product, 'Product updated successfully');
 }
 
+export async function activate(req, res) {
+  const product = await productService.reactivateProduct(Number(req.params.id), req.user, getRequestMeta(req));
+  return sendSuccess(res, product, 'Product reactivated successfully');
+}
+
 export async function remove(req, res) {
   const product = await productService.deactivateProduct(Number(req.params.id), req.user, getRequestMeta(req));
   return sendSuccess(res, product, 'Product deactivated successfully');

@@ -1,7 +1,8 @@
-import { withTransaction } from '../config/db.js';
+import { query, withTransaction } from '../config/db.js';
 import * as saleModel from '../models/sale.model.js';
 import * as paymentModel from '../models/payment.model.js';
 import * as productModel from '../models/product.model.js';
+import * as variantModel from '../models/variant.model.js';
 import * as customerModel from '../models/customer.model.js';
 import * as inventoryModel from '../models/inventory.model.js';
 import * as debtModel from '../models/debt.model.js';
@@ -60,17 +61,54 @@ export async function getSaleByReceipt(receiptNumber, actor) {
  */
 export async function createSale(payload, actor, meta = {}) {
   return withTransaction(async (connection) => {
-    // 1. Aggregate requested quantities per product
-    const requestedQtyMap = new Map();
-    for (const item of payload.items) {
-      const pid = Number(item.product_id);
-      const q = roundQty(item.quantity);
-      requestedQtyMap.set(pid, roundQty((requestedQtyMap.get(pid) || 0) + q));
+    // 1. Resolve barcode -> variant_id if supplied, and aggregate requested quantities
+    const resolvedItems = [];
+    const requestedVariantQty = new Map();
+    const requestedProductQty = new Map();
+
+    for (const rawItem of payload.items) {
+      let variantId = rawItem.variant_id ? Number(rawItem.variant_id) : null;
+      let productId = rawItem.product_id ? Number(rawItem.product_id) : null;
+      const qty = roundQty(rawItem.quantity);
+
+      if (!variantId && rawItem.barcode) {
+        const scanned = await variantModel.findByBarcode(rawItem.barcode, connection);
+        if (!scanned || !scanned.is_active) {
+          throw badRequest(`Barcode "${rawItem.barcode}" not found or inactive`, null, 'INVALID_BARCODE');
+        }
+        variantId = scanned.id;
+        productId = scanned.product_id;
+      }
+
+      if (variantId) {
+        requestedVariantQty.set(variantId, roundQty((requestedVariantQty.get(variantId) || 0) + qty));
+        resolvedItems.push({ variant_id: variantId, product_id: productId, quantity: qty });
+      } else {
+        requestedProductQty.set(productId, roundQty((requestedProductQty.get(productId) || 0) + qty));
+        resolvedItems.push({ variant_id: null, product_id: productId, quantity: qty });
+      }
     }
 
-    // 2. Lock and validate every product with FOR UPDATE
+    // 2a. Lock and validate every package variant with FOR UPDATE
+    const lockedVariants = new Map();
+    for (const [variantId, totalQty] of requestedVariantQty.entries()) {
+      const variant = await variantModel.findByIdForUpdate(variantId, connection);
+      if (!variant || !variant.is_active) {
+        throw badRequest(`Package variant ID ${variantId} not found or inactive`, null, 'INVALID_VARIANT');
+      }
+      if (roundQty(variant.stock_quantity) < totalQty) {
+        throw badRequest(
+          `Insufficient stock for ${variant.product_name} (${variant.package_label}). Available: ${variant.stock_quantity}, requested: ${totalQty}`,
+          [{ variant_id: variantId, available: Number(variant.stock_quantity), requested: totalQty }],
+          'INSUFFICIENT_STOCK'
+        );
+      }
+      lockedVariants.set(variantId, variant);
+    }
+
+    // 2b. Lock and validate legacy product-only lines (backward compatible)
     const lockedProducts = new Map();
-    for (const [productId, totalQty] of requestedQtyMap.entries()) {
+    for (const [productId, totalQty] of requestedProductQty.entries()) {
       const product = await productModel.findByIdForUpdate(productId, connection);
       if (!product || !product.is_active) {
         throw badRequest(`Product ID ${productId} not found or inactive`, null, 'INVALID_PRODUCT');
@@ -89,22 +127,43 @@ export async function createSale(payload, actor, meta = {}) {
     const saleItems = [];
     let grandTotal = 0;
 
-    for (const rawItem of payload.items) {
-      const product = lockedProducts.get(Number(rawItem.product_id));
-      const qty = roundQty(rawItem.quantity);
-      const unitPrice = roundMoney(product.selling_price);
-      const unitCost = roundMoney(product.cost_price);
-      const subtotal = roundMoney(unitPrice * qty);
-      grandTotal = roundMoney(grandTotal + subtotal);
+    for (const rawItem of resolvedItems) {
+      const qty = rawItem.quantity;
+      if (rawItem.variant_id) {
+        const variant = lockedVariants.get(rawItem.variant_id);
+        const unitPrice = roundMoney(variant.selling_price);
+        const unitCost = roundMoney(variant.purchase_price);
+        const subtotal = roundMoney(unitPrice * qty);
+        grandTotal = roundMoney(grandTotal + subtotal);
 
-      saleItems.push({
-        product_id: product.id,
-        product_name: product.name,
-        unit_price: unitPrice,
-        unit_cost: unitCost,
-        quantity: qty,
-        subtotal,
-      });
+        saleItems.push({
+          product_id: variant.product_id,
+          variant_id: variant.id,
+          product_name: variant.product_name,
+          variant_label: variant.package_label,
+          unit_price: unitPrice,
+          unit_cost: unitCost,
+          quantity: qty,
+          subtotal,
+        });
+      } else {
+        const product = lockedProducts.get(rawItem.product_id);
+        const unitPrice = roundMoney(product.selling_price);
+        const unitCost = roundMoney(product.cost_price);
+        const subtotal = roundMoney(unitPrice * qty);
+        grandTotal = roundMoney(grandTotal + subtotal);
+
+        saleItems.push({
+          product_id: product.id,
+          variant_id: null,
+          product_name: product.name,
+          variant_label: null,
+          unit_price: unitPrice,
+          unit_cost: unitCost,
+          quantity: qty,
+          subtotal,
+        });
+      }
     }
 
     // 4. Normalize and validate dynamic payment allocations
@@ -158,11 +217,25 @@ export async function createSale(payload, actor, meta = {}) {
       );
     }
 
-    // Validate Owner-issued Borrow IDs for every BORROW allocation (Feature #6)
+    // Validate Owner-issued Borrow IDs & credit limits for every BORROW allocation
     let resolvedCustomerName = payload.customer_name ? String(payload.customer_name).trim() : null;
+    const borrowRunningByCustomer = new Map();
     for (const alloc of allocations) {
       if (alloc.method === 'BORROW') {
         const borrowRecord = await validateBorrowIdCode(alloc.borrow_id, connection);
+        const currentDebt = roundMoney(borrowRecord.outstanding_debt || 0);
+        const addedInSale = roundMoney((borrowRunningByCustomer.get(borrowRecord.customer_id) || 0) + alloc.amount);
+        const limit = borrowRecord.credit_limit !== undefined && borrowRecord.credit_limit !== null
+          ? roundMoney(borrowRecord.credit_limit)
+          : 5000;
+        if (limit > 0 && currentDebt + addedInSale > limit) {
+          throw badRequest(
+            `Credit limit exceeded for ${borrowRecord.customer_name}. Limit: ${limit.toFixed(2)} ETB, current debt: ${currentDebt.toFixed(2)} ETB, requested: ${addedInSale.toFixed(2)} ETB`,
+            null,
+            'CREDIT_LIMIT_EXCEEDED'
+          );
+        }
+        borrowRunningByCustomer.set(borrowRecord.customer_id, addedInSale);
         alloc.customer_id = borrowRecord.customer_id;
         alloc.customer_borrow_id_id = borrowRecord.id;
         alloc.issued_borrow_code = borrowRecord.borrow_id;
@@ -244,13 +317,64 @@ export async function createSale(payload, actor, meta = {}) {
       }
     }
 
-    // 8. Deduct stock exactly once & create inventory movements & check low stock
-    for (const [productId, totalQty] of requestedQtyMap.entries()) {
+    // 8a. Deduct stock per package variant exactly once
+    for (const [variantId, totalQty] of requestedVariantQty.entries()) {
+      const variant = lockedVariants.get(variantId);
+      const before = roundQty(variant.stock_quantity);
+      const after = roundQty(before - totalQty);
+
+      const updatedVariant = await variantModel.updateStock(
+        variantId,
+        after,
+        { addSoldQty: totalQty },
+        connection
+      );
+
+      await inventoryModel.createMovement(
+        {
+          product_id: variant.product_id,
+          variant_id: variantId,
+          variant_label: variant.package_label,
+          movement_type: 'SALE',
+          quantity: totalQty,
+          quantity_before: before,
+          quantity_after: after,
+          unit_cost: variant.purchase_price,
+          reason: `Sale ${receiptNumber} (${variant.package_label})`,
+          reference_type: 'SALE',
+          reference_id: saleId,
+          performed_by: actor.id,
+        },
+        connection
+      );
+
+      if (updatedVariant.is_low_stock || updatedVariant.is_out_of_stock) {
+        await createNotification(
+          {
+            target_role: ROLES.OWNER,
+            type: 'LOW_STOCK',
+            title: `${updatedVariant.is_out_of_stock ? 'Out of Stock' : 'Low Stock'}: ${updatedVariant.product_name} (${updatedVariant.package_label})`,
+            message: `${updatedVariant.product_name} — ${updatedVariant.package_label} has ${updatedVariant.stock_quantity} left (${updatedVariant.percentage_sold}% sold).`,
+            reference_type: 'product_variant',
+            reference_id: variantId,
+          },
+          connection
+        );
+      }
+    }
+
+    // 8b. Deduct stock for legacy product-only lines (backward compatible)
+    for (const [productId, totalQty] of requestedProductQty.entries()) {
       const product = lockedProducts.get(productId);
       const before = roundQty(product.stock_quantity);
       const after = roundQty(before - totalQty);
 
       const updatedProduct = await productModel.updateStock(productId, after, undefined, connection);
+      await query(
+        'UPDATE products SET sold_since_restock = COALESCE(sold_since_restock, 0) + ? WHERE id = ?',
+        [totalQty, productId],
+        connection
+      );
 
       await inventoryModel.createMovement(
         {
@@ -348,6 +472,10 @@ export async function cancelSale(id, payload, actor, meta = {}) {
     const sale = await saleModel.findByIdForUpdate(id, connection);
     if (!sale) throw notFound('Sale not found');
 
+    if (actor.role !== ROLES.CASHIER) {
+      throw forbidden('Only Cashiers can cancel their own sales. Owners cannot cancel sales.', 'OWNER_CANNOT_CANCEL_SALE');
+    }
+
     if (actor.role === ROLES.CASHIER && sale.cashier_id !== actor.id) {
       throw forbidden('Cashiers can only cancel their own sales', 'CANNOT_CANCEL_OTHERS_SALE');
     }
@@ -358,14 +486,45 @@ export async function cancelSale(id, payload, actor, meta = {}) {
 
     const items = await saleModel.findItemsBySaleId(id, connection);
 
-    // Restore stock per product exactly once
-    const restoreMap = new Map();
+    // Restore stock per exact variant or legacy product exactly once
+    const restoreVariantMap = new Map();
+    const restoreProductMap = new Map();
     for (const item of items) {
-      const pid = Number(item.product_id);
-      restoreMap.set(pid, roundQty((restoreMap.get(pid) || 0) + Number(item.quantity)));
+      if (item.variant_id) {
+        const vid = Number(item.variant_id);
+        restoreVariantMap.set(vid, roundQty((restoreVariantMap.get(vid) || 0) + Number(item.quantity)));
+      } else {
+        const pid = Number(item.product_id);
+        restoreProductMap.set(pid, roundQty((restoreProductMap.get(pid) || 0) + Number(item.quantity)));
+      }
     }
 
-    for (const [productId, qty] of restoreMap.entries()) {
+    for (const [variantId, qty] of restoreVariantMap.entries()) {
+      const variant = await variantModel.findByIdForUpdate(variantId, connection);
+      if (!variant) continue;
+      const before = roundQty(variant.stock_quantity);
+      const after = roundQty(before + qty);
+      await variantModel.updateStock(variantId, after, { subSoldQty: qty }, connection);
+      await inventoryModel.createMovement(
+        {
+          product_id: variant.product_id,
+          variant_id: variantId,
+          variant_label: variant.package_label,
+          movement_type: 'SALE_CANCELLATION',
+          quantity: qty,
+          quantity_before: before,
+          quantity_after: after,
+          unit_cost: variant.purchase_price,
+          reason: `Cancelled sale ${sale.receipt_number} (${variant.package_label}): ${reason}`,
+          reference_type: 'SALE_CANCELLATION',
+          reference_id: id,
+          performed_by: actor.id,
+        },
+        connection
+      );
+    }
+
+    for (const [productId, qty] of restoreProductMap.entries()) {
       const product = await productModel.findByIdForUpdate(productId, connection);
       if (!product) continue;
 
@@ -441,5 +600,228 @@ export async function cancelSale(id, payload, actor, meta = {}) {
     );
 
     return cancelledSale;
+  });
+}
+
+/**
+ * Per-item / Partial-quantity sale cancellation for Cashiers (#12).
+ * - Supports Cancel All OR Cancel Specific Quantity (0 < qty <= remaining item qty)
+ * - No Owner approval required for Cashiers on their own sales
+ * - Restores exact stock, decrements sold_since_restock, recalculates sale/payment totals
+ *   and allocations (BORROW first -> CASH -> BANK), notifies Owner, logs audit trail.
+ */
+export async function cancelSaleItem(saleId, itemId, payload, actor, meta = {}) {
+  const reason = String(payload.reason || '').trim();
+  if (!reason) throw badRequest('Cancellation reason is required');
+
+  const preSale = await saleModel.findById(saleId);
+  if (!preSale) throw notFound('Sale not found');
+  if (actor.role !== ROLES.CASHIER) {
+    throw forbidden('Only Cashiers can cancel items from their own sales.', 'OWNER_CANNOT_CANCEL_SALE');
+  }
+  if (preSale.cashier_id !== actor.id) {
+    throw forbidden('Cashiers can only cancel items from their own sales', 'CANNOT_CANCEL_OTHERS_SALE');
+  }
+  if (preSale.status === 'CANCELLED') {
+    throw conflict('This sale has already been cancelled', 'SALE_ALREADY_CANCELLED');
+  }
+
+  const preItems = preSale.items || [];
+  const preTarget = preItems.find((i) => Number(i.id) === Number(itemId));
+  if (!preTarget) throw notFound('Sale item not found in this transaction');
+
+  const remainingItemQty = roundQty(preTarget.quantity);
+  const requestedQty = payload.quantity !== undefined && payload.quantity !== null && payload.quantity !== ''
+    ? roundQty(payload.quantity)
+    : remainingItemQty;
+
+  if (!(requestedQty > 0)) {
+    throw badRequest('Cancel quantity must be greater than zero', null, 'INVALID_CANCEL_QTY');
+  }
+  if (requestedQty > remainingItemQty) {
+    throw badRequest(
+      `Cannot cancel ${requestedQty}; only ${remainingItemQty} remaining for ${preTarget.product_name}`,
+      null,
+      'CANCEL_QTY_EXCEEDS_ITEM'
+    );
+  }
+
+  const isCancellingAllOfItem = requestedQty === remainingItemQty;
+  if (isCancellingAllOfItem && preItems.length <= 1) {
+    const cancelled = await cancelSale(saleId, payload, actor, meta);
+    return { mode: 'WHOLE_SALE', cancelled_qty: requestedQty, cancelled_item: preTarget, sale: cancelled };
+  }
+
+  return withTransaction(async (connection) => {
+    const sale = await saleModel.findByIdForUpdate(saleId, connection);
+    if (!sale) throw notFound('Sale not found');
+    if (sale.status === 'CANCELLED') {
+      throw conflict('This sale has already been cancelled', 'SALE_ALREADY_CANCELLED');
+    }
+
+    const items = await saleModel.findItemsBySaleId(saleId, connection);
+    const targetItem = items.find((i) => Number(i.id) === Number(itemId));
+    if (!targetItem) throw notFound('Sale item not found in this transaction');
+
+    const unitPrice = roundMoney(targetItem.unit_price);
+    const cancelSubtotal = roundMoney(unitPrice * requestedQty);
+    const nextItemQty = roundQty(Number(targetItem.quantity) - requestedQty);
+    const nextItemSubtotal = roundMoney(unitPrice * nextItemQty);
+    const newTotal = Math.max(0, roundMoney(Number(sale.total_amount) - cancelSubtotal));
+
+    // 1. Restore stock for cancelled quantity & update sold_since_restock (exact variant if present)
+    if (targetItem.variant_id) {
+      const variant = await variantModel.findByIdForUpdate(Number(targetItem.variant_id), connection);
+      if (variant) {
+        const before = roundQty(variant.stock_quantity);
+        const after = roundQty(before + requestedQty);
+        await variantModel.updateStock(variant.id, after, { subSoldQty: requestedQty }, connection);
+        await inventoryModel.createMovement(
+          {
+            product_id: variant.product_id,
+            variant_id: variant.id,
+            variant_label: variant.package_label,
+            movement_type: 'SALE_CANCELLATION',
+            quantity: requestedQty,
+            quantity_before: before,
+            quantity_after: after,
+            unit_cost: variant.purchase_price,
+            reason: `Cancelled ${requestedQty} of ${targetItem.product_name} (${variant.package_label}) from ${sale.receipt_number}: ${reason}`,
+            reference_type: isCancellingAllOfItem ? 'SALE_ITEM_CANCELLATION' : 'SALE_PARTIAL_CANCELLATION',
+            reference_id: saleId,
+            performed_by: actor.id,
+          },
+          connection
+        );
+      }
+    } else {
+      const product = await productModel.findByIdForUpdate(Number(targetItem.product_id), connection);
+      if (product) {
+        const before = roundQty(product.stock_quantity);
+        const after = roundQty(before + requestedQty);
+        await productModel.updateStock(product.id, after, undefined, connection);
+        await query(
+          'UPDATE products SET sold_since_restock = GREATEST(0, COALESCE(sold_since_restock, 0) - ?) WHERE id = ?',
+          [requestedQty, product.id],
+          connection
+        );
+        await inventoryModel.createMovement(
+          {
+            product_id: product.id,
+            movement_type: 'SALE_CANCELLATION',
+            quantity: requestedQty,
+            quantity_before: before,
+            quantity_after: after,
+            unit_cost: product.cost_price,
+            reason: `Cancelled ${requestedQty} of ${targetItem.product_name} from ${sale.receipt_number}: ${reason}`,
+            reference_type: isCancellingAllOfItem ? 'SALE_ITEM_CANCELLATION' : 'SALE_PARTIAL_CANCELLATION',
+            reference_id: saleId,
+            performed_by: actor.id,
+          },
+          connection
+        );
+      }
+    }
+
+    // 2. Delete item row (if full item cancelled) or update remaining qty/subtotal (partial)
+    if (isCancellingAllOfItem) {
+      await query('DELETE FROM sale_items WHERE id = ? AND sale_id = ?', [itemId, saleId], connection);
+    } else {
+      await query(
+        'UPDATE sale_items SET quantity = ?, subtotal = ? WHERE id = ? AND sale_id = ?',
+        [nextItemQty, nextItemSubtotal, itemId, saleId],
+        connection
+      );
+    }
+
+    await query(
+      'UPDATE sales SET subtotal = ?, total_amount = ? WHERE id = ?',
+      [newTotal, newTotal, saleId],
+      connection
+    );
+
+    // 3. Adjust payment & allocations (BORROW first -> CASH -> BANK)
+    await query('UPDATE payments SET total_amount = ? WHERE sale_id = ?', [newTotal, saleId], connection);
+    const allocs = await paymentModel.findAllocationsBySaleId(saleId, connection);
+    const methodOrder = { BORROW: 1, CASH: 2, BANK: 3 };
+    const sortedAllocs = [...allocs]
+      .filter((a) => a.status === 'COMPLETED')
+      .sort((a, b) => (methodOrder[a.method] || 9) - (methodOrder[b.method] || 9));
+
+    let remainingToReduce = cancelSubtotal;
+    for (const alloc of sortedAllocs) {
+      if (remainingToReduce <= 0) break;
+      const currentAmt = roundMoney(alloc.amount);
+      const deduct = Math.min(currentAmt, remainingToReduce);
+      const nextAmt = roundMoney(currentAmt - deduct);
+      remainingToReduce = roundMoney(remainingToReduce - deduct);
+
+      if (nextAmt <= 0) {
+        await query("UPDATE payment_allocations SET amount = 0, status = 'REVERSED' WHERE id = ?", [alloc.id], connection);
+      } else {
+        await query('UPDATE payment_allocations SET amount = ? WHERE id = ?', [nextAmt, alloc.id], connection);
+      }
+
+      if (alloc.method === 'BORROW') {
+        const linkedDebts = await debtModel.findBySaleId(saleId, connection);
+        const matchDebt = linkedDebts.find((d) => Number(d.payment_allocation_id) === Number(alloc.id));
+        if (matchDebt && matchDebt.status !== 'CANCELLED') {
+          const nextPrincipal = Math.max(0, roundMoney(Number(matchDebt.principal_amount) - deduct));
+          const nextOutstanding = Math.max(0, roundMoney(Number(matchDebt.outstanding_balance) - deduct));
+          if (nextPrincipal <= 0) {
+            await debtModel.markCancelled(matchDebt.id, connection);
+          } else {
+            const nextStatus = nextOutstanding <= 0 ? 'PAID' : (Number(matchDebt.amount_paid) > 0 ? 'PARTIAL' : 'OPEN');
+            await query(
+              'UPDATE debts SET principal_amount = ?, outstanding_balance = ?, status = ? WHERE id = ?',
+              [nextPrincipal, nextOutstanding, nextStatus, matchDebt.id],
+              connection
+            );
+          }
+        }
+      }
+    }
+
+    await createNotification(
+      {
+        target_role: ROLES.OWNER,
+        type: 'SALE_CANCELLED',
+        title: `${isCancellingAllOfItem ? 'Item' : 'Partial Qty'} Cancelled: ${targetItem.product_name} (${sale.receipt_number})`,
+        message: `${actor.full_name} cancelled ${requestedQty} x ${targetItem.product_name} (${cancelSubtotal.toFixed(2)} ETB) from ${sale.receipt_number}. Reason: ${reason}. Remaining total: ${newTotal.toFixed(2)} ETB.`,
+        reference_type: 'sale',
+        reference_id: saleId,
+      },
+      connection
+    );
+
+    await recordAudit(
+      {
+        userId: actor.id,
+        action: AUDIT_ACTIONS.SALE_CANCEL,
+        entityType: 'sale_item',
+        entityId: itemId,
+        metadata: {
+          sale_id: saleId,
+          receipt_number: sale.receipt_number,
+          product_name: targetItem.product_name,
+          cancelled_qty: requestedQty,
+          remaining_qty: nextItemQty,
+          cancelled_subtotal: cancelSubtotal,
+          remaining_sale_total: newTotal,
+          reason,
+        },
+        ...meta,
+      },
+      connection
+    );
+
+    const updatedSale = await saleModel.findById(saleId, connection);
+    return {
+      mode: isCancellingAllOfItem ? 'SINGLE_ITEM' : 'PARTIAL_ITEM',
+      cancelled_qty: requestedQty,
+      remaining_qty: nextItemQty,
+      cancelled_item: targetItem,
+      sale: updatedSale,
+    };
   });
 }

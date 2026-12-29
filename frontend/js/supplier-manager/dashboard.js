@@ -1,6 +1,6 @@
 import { api } from '../services/api.js';
-import { performLogout, requireRole } from '../auth/auth.js';
-import { ROLES } from '../config/config.js';
+import { initDashboardHistory, performLogout, pushDashboardView, requireRole } from '../auth/auth.js';
+import { ROLES, roleLabel } from '../config/config.js';
 import { initTheme } from '../components/theme.js';
 import { openNotificationsModal, refreshNotificationBadge } from '../components/notifications.js';
 import {
@@ -15,33 +15,69 @@ import {
 
 initTheme();
 
+const VALID_VIEWS = ['overview', 'procurements', 'deliveries', 'product-out', 'all-stocks', 'movements', 'alerts', 'closing'];
+const VIEW_TITLES = {
+  overview: 'Stock Manager Home',
+  procurements: 'Buy Requests',
+  deliveries: 'Sold Orders',
+  'product-out': 'Stock Out',
+  'all-stocks': 'All Stocks',
+  movements: 'Stock History',
+  alerts: 'Low Stock',
+  closing: 'Daily Report',
+};
+
 let currentUser = null;
 const viewEl = document.getElementById('manager-view');
+const titleEl = document.getElementById('page-title');
 const metaEl = document.getElementById('manager-meta');
 const alertPillEl = document.getElementById('alert-summary-pill');
+const sidebarEl = document.getElementById('sidebar');
+const backdropEl = document.getElementById('sidebar-backdrop');
+
+document.getElementById('mobile-menu-btn')?.addEventListener('click', () => {
+  sidebarEl?.classList.add('open');
+  backdropEl?.classList.add('open');
+});
+backdropEl?.addEventListener('click', () => {
+  sidebarEl?.classList.remove('open');
+  backdropEl?.classList.remove('open');
+});
 
 document.getElementById('logout-btn')?.addEventListener('click', performLogout);
 document.getElementById('notif-btn')?.addEventListener('click', () => openNotificationsModal());
 
-document.querySelectorAll('#manager-nav .role-nav-pill').forEach((btn) => {
+function setActiveNav(view) {
+  document.querySelectorAll('#manager-nav .nav-item').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === view);
+  });
+  if (titleEl) titleEl.textContent = VIEW_TITLES[view] || 'Stock Manager';
+}
+
+document.querySelectorAll('#manager-nav .nav-item').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#manager-nav .role-nav-pill').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    navigate(btn.dataset.view);
+    const view = btn.dataset.view;
+    if (!view) return;
+    sidebarEl?.classList.remove('open');
+    backdropEl?.classList.remove('open');
+    navigate(view);
   });
 });
 
-async function navigate(view) {
+async function navigate(view, { fromHistory = false } = {}) {
+  const safeView = VALID_VIEWS.includes(view) ? view : 'overview';
+  setActiveNav(safeView);
+  if (!fromHistory) pushDashboardView(safeView);
   viewEl.innerHTML = `<div class="empty-state"><p>Loading...</p></div>`;
   try {
-    if (view === 'overview') await renderOverview();
-    else if (view === 'procurements') await renderProcurements();
-    else if (view === 'deliveries') await renderDeliveries();
-    else if (view === 'product-out') await renderProductOut();
-    else if (view === 'movements') await renderMovements();
-    else if (view === 'requests') await renderRequests();
-    else if (view === 'alerts') await renderAlerts();
-    else if (view === 'closing') await renderClosing();
+    if (safeView === 'overview') await renderOverview();
+    else if (safeView === 'procurements') await renderProcurements();
+    else if (safeView === 'deliveries') await renderDeliveries();
+    else if (safeView === 'product-out') await renderProductOut();
+    else if (safeView === 'all-stocks') await renderAllStocks();
+    else if (safeView === 'movements') await renderMovements();
+    else if (safeView === 'alerts') await renderAlerts();
+    else if (safeView === 'closing') await renderClosing();
   } catch (err) {
     viewEl.innerHTML = `<div class="status-banner error">${escapeHtml(err.message)}</div>`;
   }
@@ -89,7 +125,7 @@ async function renderOverview() {
                       return `<tr>
                         <td class="mono text-sm">${formatDate(m.movement_date)}</td>
                         <td>${statusBadge(m.movement_type)}</td>
-                        <td class="font-semibold">${escapeHtml(m.product_name)}</td>
+                        <td class="font-semibold">${escapeHtml(m.product_name)}${m.variant_label ? ` <span class="badge badge-neutral" style="margin-left:4px">${escapeHtml(m.variant_label)}</span>` : ''}</td>
                         <td class="text-sm text-muted">${escapeHtml(m.supplier_name || m.reason || '—')}</td>
                         <td class="text-right mono font-bold ${isIn ? 'text-success' : 'text-error'}">${isIn ? '+' : '-'}${m.quantity}</td>
                       </tr>`;
@@ -104,12 +140,14 @@ async function renderOverview() {
   `;
 }
 
-// 2. PRODUCT IN (Restock with Supplier & Acquisition Expenses)
+// 2. PRODUCT IN (Restock by Package Variant with Supplier & Acquisition Expenses)
 async function renderProductIn() {
-  const [prodRes, supRes] = await Promise.all([
+  const [varRes, prodRes, supRes] = await Promise.all([
+    api.listVariants({ is_active: 'true', limit: 500 }).catch(() => ({ data: [] })),
     api.listProducts({ is_active: 'true', limit: 100 }),
     api.listSuppliers({ is_active: 'true', limit: 100 }),
   ]);
+  const variants = varRes.data || [];
   const products = prodRes.data || [];
   const suppliers = supRes.data || [];
 
@@ -117,17 +155,21 @@ async function renderProductIn() {
     <div class="card" style="max-width:760px">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Record Product IN (Restock)</h2>
-          <p class="card-subtitle">Tracks purchase cost, supplier, transport/loading/other expenses, and total acquisition cost.</p>
+          <h2 class="card-title">Record Product IN (Restock by Package Variant)</h2>
+          <p class="card-subtitle">Select the exact package variant — only that variant&apos;s stock will increase.</p>
         </div>
       </div>
       <form id="pin-form">
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label">Product *</label>
-            <select name="product_id" class="form-control" required>
-              <option value="">Select product...</option>
-              ${products.map((p) => `<option value="${p.id}" data-cost="${p.cost_price}">${escapeHtml(p.name)} (Stock: ${p.stock_quantity} ${escapeHtml(p.unit)})</option>`).join('')}
+            <label class="form-label">Product / Package Variant *</label>
+            <select name="item_key" class="form-control" required>
+              <option value="">Select package variant...</option>
+              ${
+                variants.length
+                  ? variants.map((v) => `<option value="v:${v.id}" data-pid="${v.product_id}" data-vid="${v.id}" data-cost="${v.purchase_price}">${escapeHtml(v.product_name)} — ${escapeHtml(v.package_label)} (Stock: ${v.stock_quantity} ${escapeHtml(v.package_type)})</option>`).join('')
+                  : products.map((p) => `<option value="p:${p.id}" data-pid="${p.id}" data-cost="${p.cost_price}">${escapeHtml(p.name)} (Stock: ${p.stock_quantity} ${escapeHtml(p.unit)})</option>`).join('')
+              }
             </select>
           </div>
           <div class="form-group">
@@ -173,7 +215,7 @@ async function renderProductIn() {
   };
   form.addEventListener('input', calc);
 
-  form.product_id.addEventListener('change', (e) => {
+  form.item_key.addEventListener('change', (e) => {
     const opt = e.target.selectedOptions[0];
     if (opt?.dataset.cost && !form.purchase_cost.value) {
       form.purchase_cost.value = opt.dataset.cost;
@@ -187,8 +229,12 @@ async function renderProductIn() {
     btn.disabled = true;
     try {
       const fd = new FormData(form);
+      const selOpt = form.item_key.selectedOptions[0];
+      const product_id = Number(selOpt?.dataset.pid || 0);
+      const variant_id = selOpt?.dataset.vid ? Number(selOpt.dataset.vid) : null;
       await api.productIn({
-        product_id: Number(fd.get('product_id')),
+        product_id,
+        ...(variant_id ? { variant_id } : {}),
         supplier_id: fd.get('supplier_id') ? Number(fd.get('supplier_id')) : null,
         quantity: Number(fd.get('quantity')),
         purchase_cost: Number(fd.get('purchase_cost')),
@@ -198,7 +244,7 @@ async function renderProductIn() {
         movement_date: fd.get('movement_date') || undefined,
         reason: fd.get('reason') || null,
       });
-      showToast('Product IN recorded and stock increased');
+      showToast('Product IN recorded and variant stock increased');
       refreshNotificationBadge();
       renderProductIn();
     } catch (err) {
@@ -208,9 +254,13 @@ async function renderProductIn() {
   });
 }
 
-// 3. PRODUCT OUT (Damage / Expiry / Removal)
+// 3. PRODUCT OUT (Damage / Expiry / Removal by Package Variant)
 async function renderProductOut() {
-  const prodRes = await api.listProducts({ is_active: 'true', limit: 100 });
+  const [varRes, prodRes] = await Promise.all([
+    api.listVariants({ is_active: 'true', limit: 500 }).catch(() => ({ data: [] })),
+    api.listProducts({ is_active: 'true', limit: 100 }),
+  ]);
+  const variants = varRes.data || [];
   const products = prodRes.data || [];
 
   viewEl.innerHTML = `
@@ -218,16 +268,20 @@ async function renderProductOut() {
       <div class="card-header">
         <div>
           <h2 class="card-title">Stock Out (Damaged / Expired)</h2>
-          <p class="card-subtitle">Remove broken, expired, or lost items and write the reason.</p>
+          <p class="card-subtitle">Select the exact package variant — only that variant&apos;s stock will decrease.</p>
         </div>
       </div>
       <form id="pout-form">
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label">Product *</label>
-            <select name="product_id" class="form-control" required>
-              <option value="">Select product...</option>
-              ${products.map((p) => `<option value="${p.id}">${escapeHtml(p.name)} (Stock: ${p.stock_quantity} ${escapeHtml(p.unit)})</option>`).join('')}
+            <label class="form-label">Product / Package Variant *</label>
+            <select name="item_key" class="form-control" required>
+              <option value="">Select package variant...</option>
+              ${
+                variants.length
+                  ? variants.map((v) => `<option value="v:${v.id}" data-pid="${v.product_id}" data-vid="${v.id}">${escapeHtml(v.product_name)} — ${escapeHtml(v.package_label)} (Stock: ${v.stock_quantity} ${escapeHtml(v.package_type)})</option>`).join('')
+                  : products.map((p) => `<option value="p:${p.id}" data-pid="${p.id}">${escapeHtml(p.name)} (Stock: ${p.stock_quantity} ${escapeHtml(p.unit)})</option>`).join('')
+              }
             </select>
           </div>
           <div class="form-group"><label class="form-label">Quantity Removed *</label><input name="quantity" type="number" step="0.01" min="0.01" class="form-control" required /></div>
@@ -247,15 +301,20 @@ async function renderProductOut() {
     const btn = document.getElementById('pout-submit');
     btn.disabled = true;
     try {
-      const fd = new FormData(e.target);
+      const form = e.target;
+      const fd = new FormData(form);
+      const selOpt = form.item_key.selectedOptions[0];
+      const product_id = Number(selOpt?.dataset.pid || 0);
+      const variant_id = selOpt?.dataset.vid ? Number(selOpt.dataset.vid) : null;
       await api.productOut({
-        product_id: Number(fd.get('product_id')),
+        product_id,
+        ...(variant_id ? { variant_id } : {}),
         quantity: Number(fd.get('quantity')),
         reason: fd.get('reason'),
         damage_or_expiry_details: fd.get('damage_or_expiry_details') || null,
         movement_date: fd.get('movement_date') || undefined,
       });
-      showToast('Product OUT recorded and stock deducted');
+      showToast('Product OUT recorded and variant stock deducted');
       renderProductOut();
     } catch (err) {
       showToast(err.message, 'error');
@@ -370,7 +429,7 @@ async function renderMovements(state = { page: 1, movementType: '' }) {
                 ? movements.map((m) => `<tr>
                     <td class="mono text-sm">${formatDate(m.movement_date)}</td>
                     <td>${statusBadge(m.movement_type)}</td>
-                    <td class="font-semibold">${escapeHtml(m.product_name)}</td>
+                    <td class="font-semibold">${escapeHtml(m.product_name)}${m.variant_label ? ` <span class="badge badge-neutral" style="margin-left:4px">${escapeHtml(m.variant_label)}</span>` : ''}</td>
                     <td class="text-right mono">${m.quantity}</td>
                     <td class="mono text-sm">${m.quantity_before} &rarr; ${m.quantity_after}</td>
                     <td class="text-right mono">${Number(m.total_acquisition_cost) > 0 ? formatETB(m.total_acquisition_cost) : '—'}</td>
@@ -438,16 +497,110 @@ async function renderRequests() {
   });
 }
 
-// 7. INVENTORY & LOW-STOCK ALERTS
+// 7a. ALL STOCKS PAGE (Package-Size-Based Inventory Variants)
+async function renderAllStocks(state = { search: '', category: '', packageSize: '', status: '', sortBy: 'product_name', sortOrder: 'ASC' }) {
+  const [varRes, catRes] = await Promise.all([
+    api.listVariants({
+      limit: 500,
+      search: state.search,
+      category: state.category,
+      package_size: state.packageSize,
+      sortBy: state.sortBy,
+      sortOrder: state.sortOrder,
+    }),
+    api.listCategories(),
+  ]);
+  let rows = varRes.data || [];
+  const categories = catRes.data || [];
+
+  if (state.status === 'LOW') rows = rows.filter((v) => v.is_low_stock);
+  else if (state.status === 'OUT') rows = rows.filter((v) => v.is_out_of_stock);
+  else if (state.status === 'NORMAL') rows = rows.filter((v) => v.is_active && !v.is_low_stock && !v.is_out_of_stock);
+  else if (state.status === 'INACTIVE') rows = rows.filter((v) => !v.is_active);
+
+  const totalStockValue = rows.reduce((sum, v) => sum + Number(v.stock_value || 0), 0);
+
+  viewEl.innerHTML = `
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <input id="as-search" class="form-control" style="width:210px" placeholder="Search product, variant, barcode..." value="${escapeHtml(state.search)}" />
+          <select id="as-cat" class="form-control" style="width:155px">
+            <option value="">All Categories</option>
+            ${categories.map((c) => `<option value="${escapeHtml(c.name)}" ${state.category === c.name ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+          </select>
+          <input id="as-pkg" class="form-control" style="width:140px" placeholder="Package size..." value="${escapeHtml(state.packageSize)}" />
+          <select id="as-status" class="form-control" style="width:150px">
+            <option value="">All Statuses</option>
+            <option value="NORMAL" ${state.status === 'NORMAL' ? 'selected' : ''}>Normal</option>
+            <option value="LOW" ${state.status === 'LOW' ? 'selected' : ''}>Low Stock (&ge;75% sold)</option>
+            <option value="OUT" ${state.status === 'OUT' ? 'selected' : ''}>Out of Stock</option>
+            <option value="INACTIVE" ${state.status === 'INACTIVE' ? 'selected' : ''}>Inactive</option>
+          </select>
+          <select id="as-sort" class="form-control" style="width:175px">
+            <option value="product_name:ASC" ${state.sortBy === 'product_name' ? 'selected' : ''}>Sort: Name A–Z</option>
+            <option value="quantity:ASC" ${state.sortBy === 'quantity' && state.sortOrder === 'ASC' ? 'selected' : ''}>Sort: Qty Low–High</option>
+            <option value="quantity:DESC" ${state.sortBy === 'quantity' && state.sortOrder === 'DESC' ? 'selected' : ''}>Sort: Qty High–Low</option>
+            <option value="stock_value:DESC" ${state.sortBy === 'stock_value' ? 'selected' : ''}>Sort: Value High–Low</option>
+            <option value="purchase_price:DESC" ${state.sortBy === 'purchase_price' ? 'selected' : ''}>Sort: Buy Price High–Low</option>
+            <option value="selling_price:DESC" ${state.sortBy === 'selling_price' ? 'selected' : ''}>Sort: Sell Price High–Low</option>
+          </select>
+        </div>
+        <div class="flex gap-2 items-center">
+          <span class="badge badge-info">${rows.length} Variants</span>
+          <span class="badge badge-success mono">Value: ${formatETB(totalStockValue)}</span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Product</th><th>Package Variant</th><th>Barcode</th><th class="text-right">Quantity</th><th class="text-right">Purchase Price</th><th class="text-right">Selling Price</th><th class="text-right">Stock Value</th><th class="text-right">% Sold</th><th>Status</th></tr></thead>
+          <tbody>
+            ${
+              rows.length
+                ? rows.map((v) => `<tr>
+                    <td class="font-semibold">${escapeHtml(v.product_name)}<div class="text-sm text-muted">${escapeHtml(v.category || '—')}</div></td>
+                    <td><span class="badge badge-neutral">${escapeHtml(v.package_label)}</span></td>
+                    <td class="mono text-sm">${escapeHtml(v.barcode || '—')}</td>
+                    <td class="text-right mono font-bold ${v.is_out_of_stock ? 'text-error' : v.is_low_stock ? 'text-warning' : ''}">${v.stock_quantity} ${escapeHtml(v.package_type || 'units')}</td>
+                    <td class="text-right mono">${formatETB(v.purchase_price)}</td>
+                    <td class="text-right mono">${formatETB(v.selling_price)}</td>
+                    <td class="text-right mono font-semibold">${formatETB(v.stock_value)}</td>
+                    <td class="text-right mono">${Number(v.percentage_sold || 0).toFixed(0)}%</td>
+                    <td>${!v.is_active ? statusBadge('INACTIVE') : statusBadge(v.stock_status || 'NORMAL')}</td>
+                  </tr>`).join('')
+                : `<tr><td colspan="9" class="empty-state">No package variants match your filter.</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('as-search').addEventListener('change', (e) => renderAllStocks({ ...state, search: e.target.value.trim() }));
+  document.getElementById('as-cat').addEventListener('change', (e) => renderAllStocks({ ...state, category: e.target.value }));
+  document.getElementById('as-pkg').addEventListener('change', (e) => renderAllStocks({ ...state, packageSize: e.target.value.trim() }));
+  document.getElementById('as-status').addEventListener('change', (e) => renderAllStocks({ ...state, status: e.target.value }));
+  document.getElementById('as-sort').addEventListener('change', (e) => {
+    const [sortBy, sortOrder] = e.target.value.split(':');
+    renderAllStocks({ ...state, sortBy, sortOrder });
+  });
+}
+
+// 7. INVENTORY & LOW-STOCK ALERTS (75% Sold Rule #17)
 async function renderAlerts() {
   const res = await api.lowStockInventory();
   const items = res.data || [];
   viewEl.innerHTML = `
     <div class="card">
-      <div class="card-header"><h2 class="card-title">Low Stock &amp; Out of Stock Alerts (${items.length})</h2></div>
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Low Stock &amp; Out of Stock Alerts (${items.length})</h2>
+          <p class="card-subtitle">Products automatically trigger Low Stock when &ge; 75% of starting/restock quantity is sold.</p>
+        </div>
+      </div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>SKU</th><th>Product</th><th>Category</th><th class="text-right">Stock</th><th class="text-right">Reorder Level</th><th>Status</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Product</th><th>Category</th><th class="text-right">Stock</th><th class="text-right">Starting</th><th class="text-right">% Sold</th><th>Status</th></tr></thead>
           <tbody>
             ${
               items.length
@@ -458,11 +611,12 @@ async function renderAlerts() {
                       <td class="font-semibold">${escapeHtml(p.name)}</td>
                       <td>${escapeHtml(p.category)}</td>
                       <td class="text-right mono font-bold ${out ? 'text-error' : 'text-warning'}">${p.stock_quantity} ${escapeHtml(p.unit)}</td>
-                      <td class="text-right mono">${p.reorder_level}</td>
+                      <td class="text-right mono">${p.starting_stock ?? p.stock_quantity}</td>
+                      <td class="text-right mono font-bold">${Number(p.percentage_sold || 0).toFixed(0)}%</td>
                       <td><span class="badge ${out ? 'badge-danger' : 'badge-warning'}">${out ? 'OUT OF STOCK' : 'LOW STOCK'}</span></td>
                     </tr>`;
                   }).join('')
-                : `<tr><td colspan="6" class="empty-state">All products are sufficiently stocked.</td></tr>`
+                : `<tr><td colspan="7" class="empty-state">All products are sufficiently stocked (&lt; 75% sold).</td></tr>`
             }
           </tbody>
         </table>
@@ -489,28 +643,28 @@ async function renderProcurements(state = { page: 1, status: '' }) {
       </div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>Code</th><th>Item</th><th>Supplier</th><th class="text-right">Qty</th><th class="text-right">Total Cost</th><th>Date</th><th>Status</th><th class="text-right">Action</th></tr></thead>
+          <thead><tr><th>Code</th><th>Item</th><th>Company Name</th><th class="text-right">Qty</th><th class="text-right">Cost/Unit</th><th class="text-right">Total Cost</th><th>Date</th><th>Status</th><th class="text-right">Action</th></tr></thead>
           <tbody>
             ${
               rows.length
                 ? rows.map((r) => `<tr>
-                    <td class="mono font-semibold">${escapeHtml(r.request_code)}</td>
+                    <td class="mono font-semibold">${escapeHtml(r.request_code)}${r.batch_code ? `<div class="mono text-sm text-muted">${escapeHtml(r.batch_code)}</div>` : ''}</td>
                     <td><strong>${escapeHtml(r.product_name)}</strong>${r.product_sku ? `<div class="mono text-sm text-muted">${escapeHtml(r.product_sku)}</div>` : '<div class="text-sm text-warning">New Item</div>'}${r.mismatch_reason ? `<div class="text-sm text-error">Problem: ${escapeHtml(r.mismatch_reason)}</div>` : ''}</td>
-                    <td>${escapeHtml(r.supplier_name || '—')}</td>
+                    <td>${escapeHtml(r.company_name || r.supplier_name || '—')}</td>
                     <td class="text-right mono">${r.quantity} ${escapeHtml(r.unit)}</td>
+                    <td class="text-right mono">${formatETB(r.cost_per_unit > 0 ? r.cost_per_unit : r.purchase_cost)}</td>
                     <td class="text-right mono">${formatETB(r.total_acquisition_cost)}</td>
                     <td class="mono text-sm">${formatDate(r.purchase_date)}</td>
                     <td>${statusBadge(r.status)}</td>
                     <td class="text-right">
                       ${
-                        r.status === 'PENDING' || r.status === 'MISMATCH'
-                          ? `<button type="button" class="btn btn-primary btn-sm" data-confirm-prc="${r.id}">Confirm Stock In</button>
-                             <button type="button" class="btn btn-danger btn-sm" data-mismatch-prc="${r.id}">Problem</button>`
+                        r.status !== 'CONFIRMED' && r.status !== 'CANCELLED'
+                          ? `<button type="button" class="btn btn-primary btn-sm" data-receive-prc="${r.id}">Receive / Problem</button>`
                           : '—'
                       }
                     </td>
                   </tr>`).join('')
-                : `<tr><td colspan="8" class="empty-state">No buy requests yet.</td></tr>`
+                : `<tr><td colspan="9" class="empty-state">No buy requests yet.</td></tr>`
             }
           </tbody>
         </table>
@@ -522,36 +676,54 @@ async function renderProcurements(state = { page: 1, status: '' }) {
   document.getElementById('sm-prc-status').addEventListener('change', (e) => renderProcurements({ page: 1, status: e.target.value }));
   viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderProcurements({ ...state, page: Number(b.dataset.page) })));
 
-  viewEl.querySelectorAll('[data-confirm-prc]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      try {
-        await api.confirmProcurement(Number(btn.dataset.confirmPrc));
-        showToast('Stock added successfully');
-        refreshNotificationBadge();
-        renderProcurements(state);
-      } catch (err) {
-        showToast(err.message, 'error');
-        btn.disabled = false;
-      }
-    });
-  });
-
-  viewEl.querySelectorAll('[data-mismatch-prc]').forEach((btn) => {
+  viewEl.querySelectorAll('[data-receive-prc]').forEach((btn) => {
+    const r = rows.find((x) => x.id === Number(btn.dataset.receivePrc));
+    if (!r) return;
     btn.addEventListener('click', () => {
-      const id = Number(btn.dataset.mismatchPrc);
+      const expected = Number(r.base_quantity || r.quantity);
+      const delivered = Number(r.delivered_quantity || 0);
+      const remaining = Math.max(0, expected - delivered);
       openModal({
-        title: 'Report a Problem',
-        bodyHtml: `<p class="text-sm text-muted mb-3">Stock will NOT be added. The Owner will be told about this problem.</p>
-          <div class="form-group"><label class="form-label">What is wrong? *</label><textarea id="sm-mismatch-reason" class="form-control" rows="3" placeholder="e.g. Got 8 instead of 10, wrong item..."></textarea></div>`,
-        footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Cancel</button><button type="button" class="btn btn-danger" id="do-mismatch">Send to Owner</button>`,
+        title: `Receive Item — ${r.product_name}`,
+        bodyHtml: `
+          <p class="text-sm text-muted mb-3">Request: <strong class="mono">${escapeHtml(r.request_code)}</strong> &bull; Requested: <strong>${expected} ${escapeHtml(r.unit)}</strong> &bull; Already delivered: <strong>${delivered}</strong> &bull; Remaining: <strong>${remaining}</strong></p>
+          <div class="form-group">
+            <label class="form-label">Receiving Result *</label>
+            <select id="sm-rcv-status" class="form-control">
+              <option value="DELIVERED">Fully Delivered (Add remaining ${remaining})</option>
+              <option value="PARTIALLY_DELIVERED">Partially Delivered (Enter delivered qty)</option>
+              <option value="NOT_DELIVERED">Not Delivered (Do NOT add stock)</option>
+              <option value="WRONG_ITEM">Wrong Item (Do NOT add stock)</option>
+            </select>
+          </div>
+          <div class="form-group hidden" id="sm-rcv-qty-wrap">
+            <label class="form-label">Actual Delivered Quantity (max ${remaining}) *</label>
+            <input id="sm-rcv-qty" type="number" step="0.01" min="0.01" max="${remaining}" class="form-control" value="${remaining}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Notes / Issue Details</label>
+            <textarea id="sm-rcv-notes" class="form-control" rows="2" placeholder="Describe any discrepancy or issue..."></textarea>
+          </div>
+        `,
+        footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" id="do-sm-receive">Save Receiving Result</button>`,
         onMount(overlay, close) {
-          overlay.querySelector('#do-mismatch').addEventListener('click', async () => {
-            const reason = overlay.querySelector('#sm-mismatch-reason').value.trim();
-            if (!reason) return showToast('Please write what is wrong', 'warning');
+          const stSel = overlay.querySelector('#sm-rcv-status');
+          const qtyWrap = overlay.querySelector('#sm-rcv-qty-wrap');
+          stSel.addEventListener('change', () => {
+            qtyWrap.classList.toggle('hidden', stSel.value !== 'PARTIALLY_DELIVERED');
+          });
+          overlay.querySelector('#do-sm-receive').addEventListener('click', async () => {
+            const payload = {
+              receiving_status: stSel.value,
+              notes: overlay.querySelector('#sm-rcv-notes').value.trim() || null,
+            };
+            if (stSel.value === 'PARTIALLY_DELIVERED') {
+              payload.delivered_quantity = Number(overlay.querySelector('#sm-rcv-qty').value);
+            }
             try {
-              await api.reportProcurementMismatch(id, reason);
-              showToast('Problem sent to Owner');
+              const out = await api.receiveProcurement(r.id, payload);
+              showToast(out.message || 'Receiving result saved');
+              refreshNotificationBadge();
               close();
               renderProcurements(state);
             } catch (err) {
@@ -678,7 +850,8 @@ async function renderClosing() {
 (async function init() {
   currentUser = await requireRole([ROLES.SUPPLIER_MANAGER, ROLES.OWNER]);
   if (!currentUser) return;
-  metaEl.textContent = `${currentUser.role} • ${currentUser.full_name} (${currentUser.username})`;
+  metaEl.textContent = `${roleLabel(currentUser.role)} • ${currentUser.full_name} (${currentUser.username})`;
   refreshNotificationBadge();
-  await renderOverview();
+  const initialView = initDashboardHistory(VALID_VIEWS, 'overview', (v, opts) => navigate(v, opts));
+  await navigate(initialView, { fromHistory: true });
 })();

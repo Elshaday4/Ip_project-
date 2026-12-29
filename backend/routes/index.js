@@ -16,6 +16,9 @@ import borrowIdRoutes from './borrowId.routes.js';
 import procurementRoutes from './procurement.routes.js';
 import deliveryRoutes from './delivery.routes.js';
 import dailyClosingRoutes from './dailyClosing.routes.js';
+import taxRoutes from './tax.routes.js';
+import categoryRoutes from './category.routes.js';
+import variantRoutes from './variant.routes.js';
 
 const router = Router();
 
@@ -35,6 +38,9 @@ router.use('/borrow-ids', borrowIdRoutes);
 router.use('/procurements', procurementRoutes);
 router.use('/deliveries', deliveryRoutes);
 router.use('/daily-closings', dailyClosingRoutes);
+router.use('/tax-settings', taxRoutes);
+router.use('/categories', categoryRoutes);
+router.use('/variants', variantRoutes);
 router.use('/expenses', expenseRoutes);
 router.use('/product-requests', productRequestRoutes);
 router.use('/notifications', notificationRoutes);

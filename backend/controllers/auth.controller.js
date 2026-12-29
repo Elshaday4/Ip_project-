@@ -21,3 +21,13 @@ export async function changePassword(req, res) {
   const result = await authService.changePassword(req.user.id, req.body, getRequestMeta(req));
   return sendSuccess(res, result, 'Password changed successfully. Please login again.');
 }
+
+export async function forgotPassword(req, res) {
+  const result = await authService.requestPasswordReset(req.body, getRequestMeta(req));
+  return sendSuccess(res, result, result.message);
+}
+
+export async function resetPassword(req, res) {
+  const result = await authService.resetPasswordWithToken(req.body, getRequestMeta(req));
+  return sendSuccess(res, result, result.message);
+}

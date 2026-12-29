@@ -3,7 +3,9 @@ import { ALLOCATION_METHODS, PAYMENT_MODES } from '../config/constants.js';
 
 export const createSaleValidator = [
   body('items').isArray({ min: 1 }).withMessage('At least one sale item is required'),
-  body('items.*.product_id').isInt({ min: 1 }).withMessage('Each item must have a valid product_id'),
+  body('items.*.product_id').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Each item must have a valid product_id'),
+  body('items.*.variant_id').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Each item must have a valid variant_id'),
+  body('items.*.barcode').optional({ nullable: true }).isString().trim(),
   body('items.*.quantity').isFloat({ gt: 0 }).withMessage('Each item quantity must be greater than zero'),
   body('payment_mode')
     .isIn(PAYMENT_MODES)

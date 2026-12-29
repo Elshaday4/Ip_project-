@@ -36,8 +36,23 @@ export const EXPENSE_CATEGORIES = Object.freeze([
   'LOADING',
   'RENT',
   'UTILITIES',
+  'SALARY',
   'OTHER',
 ]);
+
+// New manual expenses exclude TRANSPORT and LOADING (managed inside Procurement requests)
+export const MANUAL_EXPENSE_CATEGORIES = Object.freeze([
+  'RENT',
+  'UTILITIES',
+  'SALARY',
+  'OTHER',
+]);
+
+export const CATEGORY_UNITS = Object.freeze({
+  Liquid: ['Liter', 'Milliliter (ml)', 'Carton'],
+  Solid: ['Kilogram (kg)', 'Ton', 'Carton', 'Dozen', 'Half Dozen', 'Gram (g)'],
+  Other: ['pcs', 'Pack', 'Box', 'Carton', 'Dozen', 'Half Dozen', 'Kilogram (kg)', 'Liter', 'Ton'],
+});
 
 export const NOTIFICATION_TYPES = Object.freeze([
   'LOW_STOCK',
@@ -54,6 +69,7 @@ export const NOTIFICATION_TYPES = Object.freeze([
   'DELIVERY_REQUEST',
   'DELIVERY_CONFIRMED',
   'DAILY_CLOSING',
+  'BORROW_ELIGIBLE',
 ]);
 
 export const PRODUCT_REQUEST_STATUSES = Object.freeze([
@@ -73,6 +89,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   PRODUCT_CREATE: 'PRODUCT_CREATE',
   PRODUCT_UPDATE: 'PRODUCT_UPDATE',
   PRODUCT_DEACTIVATE: 'PRODUCT_DEACTIVATE',
+  PRODUCT_REACTIVATE: 'PRODUCT_REACTIVATE',
+  TAX_SETTINGS_UPDATE: 'TAX_SETTINGS_UPDATE',
   CUSTOMER_CREATE: 'CUSTOMER_CREATE',
   CUSTOMER_UPDATE: 'CUSTOMER_UPDATE',
   SUPPLIER_CREATE: 'SUPPLIER_CREATE',

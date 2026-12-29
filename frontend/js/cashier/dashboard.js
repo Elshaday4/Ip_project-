@@ -1,6 +1,6 @@
 import { api } from '../services/api.js';
-import { performLogout, requireRole } from '../auth/auth.js';
-import { ROLES } from '../config/config.js';
+import { initDashboardHistory, performLogout, pushDashboardView, requireRole } from '../auth/auth.js';
+import { PACKAGE_OPTIONS, ROLES, roleLabel } from '../config/config.js';
 import { initTheme } from '../components/theme.js';
 import { openNotificationsModal, refreshNotificationBadge } from '../components/notifications.js';
 import {
@@ -16,6 +16,15 @@ import {
 
 initTheme();
 
+const VALID_VIEWS = ['pos', 'history', 'deliveries', 'debts', 'closing'];
+const VIEW_TITLES = {
+  pos: 'Sell',
+  history: 'Sales List',
+  deliveries: 'Sold Orders',
+  debts: 'Customers & Credit',
+  closing: 'Daily Report',
+};
+
 let currentUser = null;
 let productsCache = [];
 let customersCache = [];
@@ -23,16 +32,37 @@ let cart = []; // [{ product_id, name, unit_price, max_stock, unit, quantity }]
 let isSubmittingSale = false;
 
 const viewEl = document.getElementById('cashier-view');
+const titleEl = document.getElementById('page-title');
 const metaEl = document.getElementById('cashier-meta');
+const sidebarEl = document.getElementById('sidebar');
+const backdropEl = document.getElementById('sidebar-backdrop');
+
+document.getElementById('mobile-menu-btn')?.addEventListener('click', () => {
+  sidebarEl?.classList.add('open');
+  backdropEl?.classList.add('open');
+});
+backdropEl?.addEventListener('click', () => {
+  sidebarEl?.classList.remove('open');
+  backdropEl?.classList.remove('open');
+});
 
 document.getElementById('logout-btn')?.addEventListener('click', performLogout);
 document.getElementById('notif-btn')?.addEventListener('click', () => openNotificationsModal());
 
-document.querySelectorAll('#cashier-nav .role-nav-pill').forEach((btn) => {
+function setActiveNav(view) {
+  document.querySelectorAll('#cashier-nav .nav-item').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === view);
+  });
+  if (titleEl) titleEl.textContent = VIEW_TITLES[view] || 'Cashier';
+}
+
+document.querySelectorAll('#cashier-nav .nav-item').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#cashier-nav .role-nav-pill').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    navigate(btn.dataset.view);
+    const view = btn.dataset.view;
+    if (!view) return;
+    sidebarEl?.classList.remove('open');
+    backdropEl?.classList.remove('open');
+    navigate(view);
   });
 });
 
@@ -54,15 +84,17 @@ async function refreshSummaryStrip() {
   }
 }
 
-async function navigate(view) {
+async function navigate(view, { fromHistory = false } = {}) {
+  const safeView = VALID_VIEWS.includes(view) ? view : 'pos';
+  setActiveNav(safeView);
+  if (!fromHistory) pushDashboardView(safeView);
   viewEl.innerHTML = `<div class="empty-state"><p>Loading...</p></div>`;
   try {
-    if (view === 'pos') await renderPOS();
-    else if (view === 'history') await renderHistory();
-    else if (view === 'deliveries') await renderDeliveries();
-    else if (view === 'debts') await renderDebts();
-    else if (view === 'requests') await renderRequests();
-    else if (view === 'closing') await renderClosing();
+    if (safeView === 'pos') await renderPOS();
+    else if (safeView === 'history') await renderHistory();
+    else if (safeView === 'deliveries') await renderDeliveries();
+    else if (safeView === 'debts') await renderDebts();
+    else if (safeView === 'closing') await renderClosing();
   } catch (err) {
     viewEl.innerHTML = `<div class="status-banner error">${escapeHtml(err.message)}</div>`;
   }
@@ -71,8 +103,32 @@ async function navigate(view) {
 // ------------------------------------------------------------------
 // 1. POS REGISTER (Multi-product cart + Single Sell button + Payment Modal)
 // ------------------------------------------------------------------
+function getProductPackageOptions(product) {
+  const isWater = /water/i.test(product.name || '');
+  if (isWater) {
+    return [
+      { label: `Unit (1 ${product.unit || 'bottle'})`, size: 1 },
+      ...PACKAGE_OPTIONS.Water,
+    ];
+  }
+  const byUnit = PACKAGE_OPTIONS[product.unit] || [];
+  if (byUnit.length) {
+    return [{ label: `Standard (1 ${product.unit})`, size: 1 }, ...byUnit];
+  }
+  return [
+    { label: `Standard (1 ${product.unit || 'pcs'})`, size: 1 },
+    { label: 'Carton (6 units)', size: 6 },
+    { label: 'Carton (12 units)', size: 12 },
+    { label: 'Carton (24 units)', size: 24 },
+  ];
+}
+
+function itemBaseQty(item) {
+  return Math.round(Number(item.quantity) * Number(item.package_size || 1) * 1000) / 1000;
+}
+
 function cartTotal() {
-  return Math.round((cart.reduce((a, i) => a + Number(i.unit_price) * Number(i.quantity), 0) + Number.EPSILON) * 100) / 100;
+  return Math.round((cart.reduce((a, i) => a + Number(i.unit_price) * itemBaseQty(i), 0) + Number.EPSILON) * 100) / 100;
 }
 
 function addToCart(product) {
@@ -81,20 +137,31 @@ function addToCart(product) {
     showToast(`${product.name} is out of stock`, 'warning');
     return;
   }
-  const existing = cart.find((c) => c.product_id === product.id);
+  const cartKey = product.variant_id ? `v_${product.variant_id}` : `p_${product.id}`;
+  const existing = cart.find((c) => c.cart_key === cartKey);
   if (existing) {
-    if (existing.quantity + 1 > maxStock) {
+    const nextBase = Math.round((existing.quantity + 1) * Number(existing.package_size || 1) * 1000) / 1000;
+    if (nextBase > maxStock) {
       showToast(`Only ${maxStock} ${product.unit} available in stock`, 'warning');
       return;
     }
     existing.quantity += 1;
   } else {
     cart.push({
-      product_id: product.id,
-      name: product.name,
+      cart_key: cartKey,
+      product_id: product.product_id || product.id,
+      variant_id: product.variant_id || null,
+      variant_label: product.variant_label || null,
+      barcode: product.barcode || null,
+      name: product.variant_label ? `${product.name} — ${product.variant_label}` : product.name,
       unit_price: Number(product.selling_price),
       max_stock: maxStock,
       unit: product.unit || 'pcs',
+      package_size: 1,
+      package_label: product.variant_label || `Standard (1 ${product.unit || 'pcs'})`,
+      package_options: product.variant_id
+        ? [{ label: product.variant_label || 'Package', size: 1 }]
+        : getProductPackageOptions(product),
       quantity: 1,
     });
   }
@@ -116,37 +183,102 @@ function updateCartUI() {
 
   listEl.innerHTML = cart
     .map((item) => {
-      const subtotal = item.unit_price * item.quantity;
+      const baseQty = itemBaseQty(item);
+      const subtotal = item.unit_price * baseQty;
+      const pkgOpts = (item.package_options || [])
+        .map(
+          (o) =>
+            `<option value="${o.size}" ${Number(o.size) === Number(item.package_size || 1) ? 'selected' : ''}>${escapeHtml(o.label)}</option>`
+        )
+        .join('');
+      const rowKey = item.cart_key || `p_${item.product_id}`;
       return `
-      <div class="cart-item" data-cart-row="${item.product_id}">
-        <div class="cart-item-info">
-          <div class="cart-item-name">${escapeHtml(item.name)}</div>
-          <div class="cart-item-calc" data-calc-for="${item.product_id}">${formatETB(item.unit_price)} &times; ${item.quantity} = ${formatETB(subtotal)}</div>
+      <div class="cart-item" data-cart-row="${escapeHtml(rowKey)}" style="flex-direction:column;align-items:stretch;gap:8px">
+        <div class="flex justify-between items-start gap-2">
+          <div class="cart-item-info">
+            <div class="cart-item-name">${escapeHtml(item.name)}</div>
+            <div class="cart-item-calc" data-calc-for="${escapeHtml(rowKey)}">${formatETB(item.unit_price)} &times; ${baseQty} ${escapeHtml(item.unit)} = ${formatETB(subtotal)}</div>
+          </div>
+          <button type="button" class="qty-remove" data-rem="${escapeHtml(rowKey)}" aria-label="Remove">&times;</button>
         </div>
-        <div class="qty-controls">
-          <input type="number" class="qty-input" data-qty-for="${item.product_id}" min="0.01" max="${item.max_stock}" step="any" value="${item.quantity}" aria-label="Quantity for ${escapeHtml(item.name)}" />
-          <button type="button" class="qty-remove" data-rem="${item.product_id}" aria-label="Remove">&times;</button>
+        <div class="flex justify-between items-center gap-2 flex-wrap">
+          <select class="form-control text-sm" data-pkg-for="${escapeHtml(rowKey)}" style="width:auto;min-width:140px;padding:4px 8px;height:30px">
+            ${pkgOpts}
+          </select>
+          <div class="qty-controls">
+            <button type="button" class="btn btn-secondary btn-sm qty-step" data-dec="${escapeHtml(rowKey)}" aria-label="Decrease quantity" style="padding:2px 8px;min-width:28px">&minus;</button>
+            <input type="number" class="qty-input" data-qty-for="${escapeHtml(rowKey)}" min="0.5" max="${item.max_stock}" step="any" value="${item.quantity}" aria-label="Quantity for ${escapeHtml(item.name)}" />
+            <button type="button" class="btn btn-secondary btn-sm qty-step" data-inc="${escapeHtml(rowKey)}" aria-label="Increase quantity" style="padding:2px 8px;min-width:28px">+</button>
+          </div>
         </div>
       </div>`;
     })
     .join('');
 
   totalEl.textContent = formatETB(cartTotal());
-  sellBtn.disabled = false;
+  sellBtn.disabled = cart.some((c) => itemBaseQty(c) <= 0 || itemBaseQty(c) > c.max_stock);
 
-  // Direct manual quantity input (Feature #2)
+  const findCartItem = (key) => cart.find((c) => (c.cart_key || `p_${c.product_id}`) === key);
+
+  // Package / unit dropdown
+  listEl.querySelectorAll('[data-pkg-for]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      const item = findCartItem(sel.dataset.pkgFor);
+      if (!item) return;
+      const newSize = Number(sel.value || 1);
+      const nextBase = Math.round(item.quantity * newSize * 1000) / 1000;
+      if (nextBase > item.max_stock) {
+        showToast(`Only ${item.max_stock} ${item.unit} available in stock`, 'warning');
+      }
+      item.package_size = newSize;
+      item.package_label = sel.options[sel.selectedIndex]?.text || '';
+      updateCartUI();
+    });
+  });
+
+  // Decrease (-) by exactly 1, never zero or negative
+  listEl.querySelectorAll('[data-dec]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = findCartItem(btn.dataset.dec);
+      if (!item) return;
+      if (item.quantity <= 1) {
+        showToast('Quantity cannot be less than 1. Use × to remove the item.', 'warning');
+        return;
+      }
+      item.quantity = Math.max(1, item.quantity - 1);
+      updateCartUI();
+    });
+  });
+
+  // Increase (+) by exactly 1, validated against available base stock
+  listEl.querySelectorAll('[data-inc]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = findCartItem(btn.dataset.inc);
+      if (!item) return;
+      const nextBase = Math.round((item.quantity + 1) * Number(item.package_size || 1) * 1000) / 1000;
+      if (nextBase > item.max_stock) {
+        showToast(`Only ${item.max_stock} ${item.unit} available for ${item.name}`, 'warning');
+        return;
+      }
+      item.quantity += 1;
+      updateCartUI();
+    });
+  });
+
+  // Direct manual quantity input
   listEl.querySelectorAll('[data-qty-for]').forEach((input) => {
     input.addEventListener('input', () => {
-      const pid = Number(input.dataset.qtyFor);
-      const item = cart.find((c) => c.product_id === pid);
+      const key = input.dataset.qtyFor;
+      const item = findCartItem(key);
       if (!item) return;
       const val = Number(input.value);
+      const nextBase = Math.round(val * Number(item.package_size || 1) * 1000) / 1000;
       if (!Number.isFinite(val) || val <= 0) {
         input.style.borderColor = '#dc2626';
         sellBtn.disabled = true;
         return;
       }
-      if (val > item.max_stock) {
+      if (nextBase > item.max_stock) {
         input.style.borderColor = '#dc2626';
         showToast(`Only ${item.max_stock} ${item.unit} available for ${item.name}`, 'warning');
         sellBtn.disabled = true;
@@ -154,40 +286,75 @@ function updateCartUI() {
       }
       input.style.borderColor = '';
       item.quantity = val;
-      const calcEl = listEl.querySelector(`[data-calc-for="${pid}"]`);
+      const calcEl = listEl.querySelector(`[data-calc-for="${key}"]`);
       if (calcEl) {
-        calcEl.textContent = `${formatETB(item.unit_price)} × ${item.quantity} = ${formatETB(item.unit_price * item.quantity)}`;
+        calcEl.textContent = `${formatETB(item.unit_price)} × ${nextBase} ${item.unit} = ${formatETB(item.unit_price * nextBase)}`;
       }
       totalEl.textContent = formatETB(cartTotal());
-      const allValid = cart.every((c) => c.quantity > 0 && c.quantity <= c.max_stock);
+      const allValid = cart.every((c) => itemBaseQty(c) > 0 && itemBaseQty(c) <= c.max_stock);
       sellBtn.disabled = !allValid;
     });
   });
 
   listEl.querySelectorAll('[data-rem]').forEach((b) => {
     b.addEventListener('click', () => {
-      cart = cart.filter((c) => c.product_id !== Number(b.dataset.rem));
+      cart = cart.filter((c) => (c.cart_key || `p_${c.product_id}`) !== b.dataset.rem);
       updateCartUI();
     });
   });
 }
 
 async function renderPOS() {
-  const [prodRes, custRes] = await Promise.all([
+  const [varRes, prodRes, custRes] = await Promise.all([
+    api.listVariants({ is_active: 'true', limit: 500 }).catch(() => ({ data: [] })),
     api.listProducts({ is_active: 'true', limit: 100 }),
     api.listCustomers({ is_active: 'true', limit: 100 }),
   ]);
+  const variants = varRes.data || [];
   productsCache = prodRes.data || [];
   customersCache = custRes.data || [];
+
+  // Use package variants as the sellable tiles when available; fallback to legacy products
+  const sellableItems = variants.length
+    ? variants.map((v) => ({
+        tile_key: `v_${v.id}`,
+        id: v.product_id,
+        product_id: v.product_id,
+        variant_id: v.id,
+        variant_label: v.package_label,
+        name: v.product_name,
+        sku: v.variant_code || v.product_sku,
+        barcode: v.barcode,
+        selling_price: v.selling_price,
+        stock_quantity: v.stock_quantity,
+        unit: v.package_type || 'units',
+        is_low_stock: v.is_low_stock,
+        is_out_of_stock: v.is_out_of_stock,
+      }))
+    : productsCache.map((p) => ({
+        tile_key: `p_${p.id}`,
+        id: p.id,
+        product_id: p.id,
+        variant_id: null,
+        variant_label: null,
+        name: p.name,
+        sku: p.sku,
+        barcode: p.barcode,
+        selling_price: p.selling_price,
+        stock_quantity: p.stock_quantity,
+        unit: p.unit || 'pcs',
+        is_low_stock: p.is_low_stock,
+        is_out_of_stock: Number(p.stock_quantity) <= 0,
+      }));
 
   viewEl.innerHTML = `
     <div class="pos-grid">
       <div>
         <div class="card">
-          <label class="form-label" for="pos-search">Search Product by Name, SKU, or Barcode</label>
+          <label class="form-label" for="pos-search">Search Product Name, Package Size, or Scan Barcode</label>
           <div class="input-with-icon mt-1">
             <span class="material-symbols-outlined left">search</span>
-            <input id="pos-search" class="form-control" placeholder="Type product name (e.g. Teff, Coffee, Sugar, Oil)..." />
+            <input id="pos-search" class="form-control" placeholder="Type product name (e.g. Cooking Oil) or scan barcode and press Enter..." />
           </div>
         </div>
         <div id="pos-tiles" class="product-tiles-grid"></div>
@@ -216,17 +383,18 @@ async function renderPOS() {
   function paintTiles(query = '') {
     const q = query.trim().toLowerCase();
     const filtered = q
-      ? productsCache.filter(
+      ? sellableItems.filter(
           (p) =>
             p.name.toLowerCase().includes(q) ||
+            (p.variant_label || '').toLowerCase().includes(q) ||
             (p.sku || '').toLowerCase().includes(q) ||
             (p.barcode || '').toLowerCase().includes(q)
         )
-      : productsCache;
+      : sellableItems;
 
     const tilesEl = document.getElementById('pos-tiles');
     if (!filtered.length) {
-      tilesEl.innerHTML = `<div class="card" style="grid-column:1/-1"><div class="empty-state"><p>No matching products. You can submit a Product Request from the top menu.</p></div></div>`;
+      tilesEl.innerHTML = `<div class="card" style="grid-column:1/-1"><div class="empty-state"><p>No matching products or variants found.</p></div></div>`;
       return;
     }
 
@@ -234,28 +402,67 @@ async function renderPOS() {
       .map((p) => {
         const qty = Number(p.stock_quantity);
         const isOut = qty <= 0;
-        const isLow = !isOut && qty <= Number(p.reorder_level);
+        const isLow = !isOut && p.is_low_stock;
         return `
-        <button type="button" class="product-tile" data-add-prod="${p.id}" ${isOut ? 'disabled' : ''}>
+        <button type="button" class="product-tile" data-add-key="${escapeHtml(p.tile_key)}" ${isOut ? 'disabled' : ''}>
           <div class="product-tile-name">${escapeHtml(p.name)}</div>
+          ${p.variant_label ? `<div class="text-sm text-muted" style="margin:2px 0">${escapeHtml(p.variant_label)}</div>` : ''}
+          ${p.barcode ? `<div class="mono text-xs text-muted">${escapeHtml(p.barcode)}</div>` : ''}
           <div class="product-tile-meta">
             <span class="product-tile-price">${formatETB(p.selling_price)}</span>
-            <span class="product-tile-stock ${isOut ? 'out' : isLow ? 'low' : ''}">${isOut ? 'Out of stock' : `Stock: ${qty}`}</span>
+            <span class="product-tile-stock ${isOut ? 'out' : isLow ? 'low' : ''}">${isOut ? 'Out of stock' : `Stock: ${qty} ${escapeHtml(p.unit)}`}</span>
           </div>
         </button>`;
       })
       .join('');
 
-    tilesEl.querySelectorAll('[data-add-prod]').forEach((btn) => {
-      const p = productsCache.find((x) => x.id === Number(btn.dataset.addProd));
-      btn.addEventListener('click', () => addToCart(p));
+    tilesEl.querySelectorAll('[data-add-key]').forEach((btn) => {
+      const item = sellableItems.find((x) => x.tile_key === btn.dataset.addKey);
+      btn.addEventListener('click', () => addToCart(item));
     });
   }
 
   paintTiles();
   updateCartUI();
 
-  document.getElementById('pos-search').addEventListener('input', (e) => paintTiles(e.target.value));
+  const searchInput = document.getElementById('pos-search');
+  searchInput.addEventListener('input', (e) => paintTiles(e.target.value));
+  // Instant barcode scan support: pressing Enter adds the exact matching variant
+  searchInput.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return;
+    const raw = searchInput.value.trim();
+    if (!raw) return;
+    const exactLocal = sellableItems.find((p) => p.barcode && p.barcode.toLowerCase() === raw.toLowerCase());
+    if (exactLocal) {
+      e.preventDefault();
+      addToCart(exactLocal);
+      searchInput.value = '';
+      paintTiles('');
+      showToast(`Added ${exactLocal.name}${exactLocal.variant_label ? ` (${exactLocal.variant_label})` : ''}`);
+      return;
+    }
+    try {
+      const res = await api.getVariantByBarcode(raw);
+      if (res.data) {
+        e.preventDefault();
+        addToCart({
+          id: res.data.product_id,
+          product_id: res.data.product_id,
+          variant_id: res.data.id,
+          variant_label: res.data.package_label,
+          name: res.data.product_name,
+          barcode: res.data.barcode,
+          selling_price: res.data.selling_price,
+          stock_quantity: res.data.stock_quantity,
+          unit: res.data.package_type || 'units',
+        });
+        searchInput.value = '';
+        paintTiles('');
+      }
+    } catch {
+      // leave normal filter results visible
+    }
+  });
   document.getElementById('btn-clear-cart').addEventListener('click', () => {
     cart = [];
     updateCartUI();
@@ -285,14 +492,14 @@ function openPaymentModal() {
 
       <div class="form-group">
         <label class="form-label">Customer Name (shown on Delivery Order &amp; History)</label>
-        <input id="sale-customer-name" class="form-control" placeholder="Walk-in Customer (or auto-filled from Borrow ID)" />
+        <input id="sale-customer-name" class="form-control" placeholder="Walk-in Customer (or auto-filled from Credit ID)" />
       </div>
 
       <label class="form-label">Payment Method</label>
       <div class="payment-mode-grid mt-1">
         <button type="button" class="btn btn-primary" data-mode="CASH">CASH</button>
         <button type="button" class="btn btn-secondary" data-mode="BANK">BANK</button>
-        <button type="button" class="btn btn-secondary" data-mode="BORROW">BORROW</button>
+        <button type="button" class="btn btn-secondary" data-mode="BORROW">CREDIT</button>
         <button type="button" class="btn btn-secondary" data-mode="MULTIPLE">MULTIPLE (Split)</button>
       </div>
 
@@ -328,7 +535,7 @@ function openPaymentModal() {
           fieldsEl.innerHTML = `
             <div class="form-row">
               <div class="form-group">
-                <label class="form-label">Owner-Issued Borrow ID *</label>
+                <label class="form-label">Owner-Issued Credit ID *</label>
                 <div class="flex gap-2">
                   <input id="single-borrow-id" class="form-control mono" placeholder="e.g. BRW-20261224-XXXXXX" />
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-verify-borrow">Verify</button>
@@ -343,7 +550,7 @@ function openPaymentModal() {
           fieldsEl.querySelector('#btn-verify-borrow').addEventListener('click', async () => {
             const code = fieldsEl.querySelector('#single-borrow-id').value.trim().toUpperCase();
             const stEl = fieldsEl.querySelector('#single-borrow-status');
-            if (!code) return showToast('Enter a Borrow ID to verify', 'warning');
+            if (!code) return showToast('Enter a Credit ID to verify', 'warning');
             try {
               const res = await api.validateBorrowId(code);
               singleBorrowCustomerName = res.data.customer_name;
@@ -369,7 +576,7 @@ function openPaymentModal() {
                   <select class="form-control alloc-method">
                     <option value="CASH" ${a.method === 'CASH' ? 'selected' : ''}>CASH</option>
                     <option value="BANK" ${a.method === 'BANK' ? 'selected' : ''}>BANK</option>
-                    <option value="BORROW" ${a.method === 'BORROW' ? 'selected' : ''}>BORROW</option>
+                    <option value="BORROW" ${a.method === 'BORROW' ? 'selected' : ''}>CREDIT</option>
                   </select>
                 </div>
                 <div>
@@ -379,7 +586,7 @@ function openPaymentModal() {
                 <div>
                   ${
                     a.method === 'BORROW'
-                      ? `<label class="form-label">Borrow ID *</label>
+                      ? `<label class="form-label">Credit ID *</label>
                          <div class="flex gap-1">
                            <input class="form-control mono alloc-borrow-id" value="${escapeHtml(a.borrow_id || '')}" placeholder="BRW-..." />
                            <button type="button" class="btn btn-secondary btn-sm alloc-verify-btn">Check</button>
@@ -477,7 +684,12 @@ function openPaymentModal() {
       confirmBtn.addEventListener('click', async () => {
         if (isSubmittingSale) return;
         const payload = {
-          items: cart.map((c) => ({ product_id: c.product_id, quantity: c.quantity })),
+          items: cart.map((c) => ({
+            product_id: c.product_id,
+            ...(c.variant_id ? { variant_id: c.variant_id } : {}),
+            ...(c.barcode ? { barcode: c.barcode } : {}),
+            quantity: itemBaseQty(c),
+          })),
           payment_mode: mode,
           customer_name: custNameInput.value.trim() || singleBorrowCustomerName || null,
         };
@@ -486,7 +698,7 @@ function openPaymentModal() {
           payload.reference_code = overlay.querySelector('#single-ref')?.value.trim() || null;
         } else if (mode === 'BORROW') {
           const bid = overlay.querySelector('#single-borrow-id')?.value.trim().toUpperCase();
-          if (!bid) return showToast('Please enter a valid Owner-issued Borrow ID', 'warning');
+          if (!bid) return showToast('Please enter a valid Owner-issued Credit ID', 'warning');
           payload.borrow_id = bid;
           payload.due_date = overlay.querySelector('#single-due')?.value || null;
         } else if (mode === 'MULTIPLE') {
@@ -496,7 +708,7 @@ function openPaymentModal() {
           }
           for (const a of allocations) {
             if (a.method === 'BORROW' && !a.borrow_id) {
-              return showToast('Please enter an Owner-issued Borrow ID for every BORROW allocation', 'warning');
+              return showToast('Please enter an Owner-issued Credit ID for every CREDIT allocation', 'warning');
             }
           }
           payload.allocations = allocations.map((a) => ({
@@ -566,8 +778,8 @@ async function renderHistory(state = { page: 1, search: '' }) {
                     <td>${statusBadge(i.sale_status)}</td>
                     <td class="text-right">
                       ${
-                        isFirst && i.sale_status === 'COMPLETED'
-                          ? `<button type="button" class="btn btn-danger btn-sm" data-cancel="${i.sale_id}">Cancel Tx</button>`
+                        i.sale_status === 'COMPLETED'
+                          ? `<button type="button" class="btn btn-danger btn-sm" data-cancel-item="${i.sale_item_id || i.id}" data-sale-id="${i.sale_id}" data-prod-name="${escapeHtml(i.product_name)}" data-item-qty="${i.quantity}">Cancel Item</button>`
                           : ''
                       }
                     </td>
@@ -585,25 +797,55 @@ async function renderHistory(state = { page: 1, search: '' }) {
 
   document.getElementById('his-search').addEventListener('change', (e) => renderHistory({ page: 1, search: e.target.value.trim() }));
   viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderHistory({ ...state, page: Number(b.dataset.page) })));
-  viewEl.querySelectorAll('[data-cancel]').forEach((b) => {
+  viewEl.querySelectorAll('[data-cancel-item]').forEach((b) => {
     b.addEventListener('click', () => {
-      const id = Number(b.dataset.cancel);
+      const saleId = Number(b.dataset.saleId);
+      const itemId = Number(b.dataset.cancelItem);
+      const prodName = b.dataset.prodName;
+      const maxQty = Number(b.dataset.itemQty);
       openModal({
-        title: 'Cancel My Sale',
+        title: `Cancel Item — ${prodName}`,
         bodyHtml: `
-          <p class="text-sm text-muted mb-4">Stock will be restored and linked Borrow balances will be reversed automatically.</p>
+          <p class="text-sm text-muted mb-3">Sold quantity: <strong class="mono">${maxQty}</strong>. Stock is restored and revenue/payments are recalculated automatically.</p>
+          <div class="form-group">
+            <label class="form-label">Cancellation Mode</label>
+            <div class="flex gap-3 mt-1">
+              <label class="flex items-center gap-2 text-sm" style="cursor:pointer">
+                <input type="radio" name="cancel-mode" value="all" checked /> <strong>Option A:</strong> Cancel All (${maxQty})
+              </label>
+              <label class="flex items-center gap-2 text-sm" style="cursor:pointer">
+                <input type="radio" name="cancel-mode" value="partial" /> <strong>Option B:</strong> Cancel Specific Quantity
+              </label>
+            </div>
+          </div>
+          <div class="form-group hidden" id="partial-qty-group">
+            <label class="form-label">Quantity to Cancel (max ${maxQty}) *</label>
+            <input id="cancel-qty-input" type="number" step="any" min="0.01" max="${maxQty}" class="form-control mono" value="${maxQty > 1 ? 1 : maxQty}" />
+          </div>
           <div class="form-group">
             <label class="form-label">Reason for Cancellation *</label>
             <textarea id="cashier-cancel-reason" class="form-control" rows="3" placeholder="Mandatory reason..."></textarea>
           </div>`,
-        footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Back</button><button type="button" class="btn btn-danger" id="do-cancel">Cancel Sale</button>`,
+        footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Back</button><button type="button" class="btn btn-danger" id="do-cancel">Confirm Cancel</button>`,
         onMount(overlay, close) {
+          const qtyGroup = overlay.querySelector('#partial-qty-group');
+          const qtyInput = overlay.querySelector('#cancel-qty-input');
+          overlay.querySelectorAll('input[name="cancel-mode"]').forEach((r) => {
+            r.addEventListener('change', () => {
+              qtyGroup.classList.toggle('hidden', r.value !== 'partial' || !r.checked);
+            });
+          });
           overlay.querySelector('#do-cancel').addEventListener('click', async () => {
             const reason = overlay.querySelector('#cashier-cancel-reason').value.trim();
             if (!reason) return showToast('Reason is required', 'warning');
+            const isPartial = overlay.querySelector('input[name="cancel-mode"]:checked')?.value === 'partial';
+            const cancelQty = isPartial ? Number(qtyInput.value) : null;
+            if (isPartial && (!Number.isFinite(cancelQty) || cancelQty <= 0 || cancelQty > maxQty)) {
+              return showToast(`Quantity must be between 0.01 and ${maxQty}`, 'warning');
+            }
             try {
-              await api.cancelSale(id, reason);
-              showToast('Sale cancelled and stock restored');
+              await api.cancelSaleItem(saleId, itemId, reason, cancelQty);
+              showToast(isPartial ? `Cancelled ${cancelQty} of ${prodName} and restored stock` : `Cancelled all ${prodName} and restored stock`);
               close();
               refreshSummaryStrip();
               renderHistory(state);
@@ -664,12 +906,12 @@ async function renderDebts() {
   viewEl.innerHTML = `
     <div class="card mb-4">
       <div class="toolbar">
-        <h2 class="card-title">Active Borrow Records</h2>
+        <h2 class="card-title">Active Credit Records</h2>
         <button type="button" class="btn btn-primary btn-sm" id="btn-new-cust">+ Add Customer</button>
       </div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>Borrow ID</th><th>Customer</th><th class="text-right">Principal</th><th class="text-right">Paid</th><th class="text-right">Outstanding</th><th>Status</th><th class="text-right">Action</th></tr></thead>
+          <thead><tr><th>Credit ID</th><th>Customer</th><th class="text-right">Principal</th><th class="text-right">Paid</th><th class="text-right">Outstanding</th><th>Status</th><th class="text-right">Action</th></tr></thead>
           <tbody>
             ${
               debts.length
@@ -832,7 +1074,7 @@ async function renderClosing() {
       <div class="kpi-card"><span class="kpi-label">Total Active Sales</span><div class="kpi-value green">${formatETB(t.total_sales)}</div><span class="kpi-hint">${t.completed_count} completed / ${t.cancelled_count} cancelled</span></div>
       <div class="kpi-card"><span class="kpi-label">Cash Sales</span><div class="kpi-value">${formatETB(t.cash_sales)}</div></div>
       <div class="kpi-card"><span class="kpi-label">Bank Sales</span><div class="kpi-value">${formatETB(t.bank_sales)}</div></div>
-      <div class="kpi-card"><span class="kpi-label">Borrow Sales</span><div class="kpi-value amber">${formatETB(t.borrow_sales)}</div><span class="kpi-hint">Repayments: ${formatETB(t.debt_repayments_total)}</span></div>
+      <div class="kpi-card"><span class="kpi-label">Credit Sales</span><div class="kpi-value amber">${formatETB(t.borrow_sales)}</div><span class="kpi-hint">Repayments: ${formatETB(t.debt_repayments_total)}</span></div>
     </div>
     <div class="card">
       <h3 class="card-title mb-3">Products Sold Today (${(summary.products_sold || []).length})</h3>
@@ -878,8 +1120,9 @@ async function renderClosing() {
 (async function init() {
   currentUser = await requireRole([ROLES.CASHIER, ROLES.OWNER]);
   if (!currentUser) return;
-  metaEl.textContent = `${currentUser.role} • ${currentUser.full_name} (${currentUser.username})`;
+  metaEl.textContent = `${roleLabel(currentUser.role)} • ${currentUser.full_name} (${currentUser.username})`;
   refreshNotificationBadge();
   await refreshSummaryStrip();
-  await renderPOS();
+  const initialView = initDashboardHistory(VALID_VIEWS, 'pos', (v, opts) => navigate(v, opts));
+  await navigate(initialView, { fromHistory: true });
 })();

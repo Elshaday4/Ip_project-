@@ -17,6 +17,7 @@ router.post(
   '/',
   authorize(ROLES.OWNER),
   [
+    body('items').optional().isArray({ min: 1 }),
     body('product_id').optional({ nullable: true }).isInt({ min: 1 }),
     body('product_name').optional({ nullable: true }).isString().trim(),
     body('category').optional({ nullable: true }).isString().trim(),
@@ -25,8 +26,10 @@ router.post(
     body('reorder_level').optional().isFloat({ min: 0 }),
     body('supplier_id').optional({ nullable: true }).isInt({ min: 1 }),
     body('supplier_name').optional({ nullable: true }).isString().trim(),
-    body('quantity').isFloat({ gt: 0 }).withMessage('quantity must be greater than zero'),
-    body('purchase_cost').isFloat({ min: 0 }).withMessage('purchase_cost must be non-negative'),
+    body('company_name').optional({ nullable: true }).isString().trim(),
+    body('quantity').optional().isFloat({ gt: 0 }).withMessage('quantity must be greater than zero'),
+    body('purchase_cost').optional().isFloat({ min: 0 }),
+    body('buy_cost_total').optional().isFloat({ min: 0 }),
     body('transport_expense').optional().isFloat({ min: 0 }),
     body('loading_expense').optional().isFloat({ min: 0 }),
     body('other_expense').optional().isFloat({ min: 0 }),
@@ -42,8 +45,10 @@ router.put(
   [
     body('supplier_id').optional({ nullable: true }).isInt({ min: 1 }),
     body('supplier_name').optional({ nullable: true }).isString().trim(),
+    body('company_name').optional({ nullable: true }).isString().trim(),
     body('quantity').optional().isFloat({ gt: 0 }),
     body('purchase_cost').optional().isFloat({ min: 0 }),
+    body('buy_cost_total').optional().isFloat({ min: 0 }),
     body('transport_expense').optional().isFloat({ min: 0 }),
     body('loading_expense').optional().isFloat({ min: 0 }),
     body('other_expense').optional().isFloat({ min: 0 }),
@@ -64,6 +69,18 @@ router.post(
   [body('reason').isString().trim().notEmpty().withMessage('Mismatch reason is required')],
   handleValidationErrors,
   asyncHandler(procurementController.mismatch)
+);
+
+router.post(
+  '/:id/receive',
+  authorize(ROLES.SUPPLIER_MANAGER),
+  [
+    body('receiving_status').isIn(['DELIVERED', 'PARTIALLY_DELIVERED', 'NOT_DELIVERED', 'WRONG_ITEM']),
+    body('delivered_quantity').optional({ nullable: true }).isFloat({ min: 0 }),
+    body('notes').optional({ nullable: true }).isString().trim(),
+  ],
+  handleValidationErrors,
+  asyncHandler(procurementController.receive)
 );
 
 export default router;

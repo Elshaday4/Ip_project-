@@ -22,12 +22,14 @@ export async function createSale(data, connection = null) {
 export async function createSaleItem(data, connection = null) {
   const result = await query(
     `INSERT INTO sale_items (
-      sale_id, product_id, product_name, unit_price, unit_cost, quantity, subtotal
-    ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      sale_id, product_id, variant_id, product_name, variant_label, unit_price, unit_cost, quantity, subtotal
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       data.sale_id,
       data.product_id,
+      data.variant_id || null,
       data.product_name,
+      data.variant_label || null,
       data.unit_price,
       data.unit_cost,
       data.quantity,

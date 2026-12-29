@@ -16,6 +16,8 @@ router.get('/items', asyncHandler(saleController.listItems));
 router.get('/receipt/:receiptNumber', asyncHandler(saleController.getByReceipt));
 router.get('/:id', asyncHandler(saleController.getById));
 router.post('/', createSaleValidator, handleValidationErrors, asyncHandler(saleController.create));
-router.post('/:id/cancel', cancelSaleValidator, handleValidationErrors, asyncHandler(saleController.cancel));
+// Owner CANNOT cancel sales — only Cashiers can cancel their own sales or partial/full items
+router.post('/:id/cancel', authorize(ROLES.CASHIER), cancelSaleValidator, handleValidationErrors, asyncHandler(saleController.cancel));
+router.post('/:id/items/:itemId/cancel', authorize(ROLES.CASHIER), cancelSaleValidator, handleValidationErrors, asyncHandler(saleController.cancelItem));
 
 export default router;

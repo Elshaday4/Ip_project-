@@ -2,9 +2,16 @@ import { query } from '../config/db.js';
 
 export async function create(data, connection = null) {
   const result = await query(
-    `INSERT INTO borrow_ids (borrow_id, customer_id, status, issued_by, notes)
-     VALUES (?, ?, 'ACTIVE', ?, ?)`,
-    [data.borrow_id, data.customer_id, data.issued_by, data.notes || null],
+    `INSERT INTO borrow_ids (borrow_id, customer_id, status, credit_limit, issued_by, notes, eligibility_reason)
+     VALUES (?, ?, 'ACTIVE', ?, ?, ?, ?)`,
+    [
+      data.borrow_id,
+      data.customer_id,
+      data.credit_limit ?? 5000,
+      data.issued_by,
+      data.notes || null,
+      data.eligibility_reason || null,
+    ],
     connection
   );
   return findById(result.insertId, connection);
@@ -81,11 +88,18 @@ export async function findAll({ search, customerId, status, limit = 20, offset =
   return { rows, total: Number(countRows[0]?.total || 0) };
 }
 
-export async function updateStatus(id, status, notes = undefined, connection = null) {
+export async function updateStatus(id, status, notes = undefined, creditLimit = undefined, connection = null) {
+  const fields = ['status = ?'];
+  const params = [status];
   if (notes !== undefined) {
-    await query('UPDATE borrow_ids SET status = ?, notes = ? WHERE id = ?', [status, notes, id], connection);
-  } else {
-    await query('UPDATE borrow_ids SET status = ? WHERE id = ?', [status, id], connection);
+    fields.push('notes = ?');
+    params.push(notes);
   }
+  if (creditLimit !== undefined) {
+    fields.push('credit_limit = ?');
+    params.push(creditLimit);
+  }
+  params.push(id);
+  await query(`UPDATE borrow_ids SET ${fields.join(', ')} WHERE id = ?`, params, connection);
   return findById(id, connection);
 }

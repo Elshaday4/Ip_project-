@@ -1,5 +1,6 @@
 import { withTransaction } from '../config/db.js';
 import * as productModel from '../models/product.model.js';
+import * as variantModel from '../models/variant.model.js';
 import * as supplierModel from '../models/supplier.model.js';
 import * as inventoryModel from '../models/inventory.model.js';
 import * as expenseModel from '../models/expense.model.js';
@@ -37,6 +38,66 @@ export async function recordProductIn(payload, actor, meta = {}) {
   }
 
   return withTransaction(async (connection) => {
+    const variantId = payload.variant_id ? Number(payload.variant_id) : null;
+    if (variantId) {
+      const variant = await variantModel.findByIdForUpdate(variantId, connection);
+      if (!variant) throw notFound('Package variant not found');
+      const before = roundQty(variant.stock_quantity);
+      const after = roundQty(before + qty);
+      const movement = await inventoryModel.createMovement(
+        {
+          product_id: variant.product_id,
+          variant_id: variantId,
+          variant_label: variant.package_label,
+          movement_type: 'PRODUCT_IN',
+          quantity: qty,
+          quantity_before: before,
+          quantity_after: after,
+          unit_cost: purchaseCost,
+          transport_expense: transportExpense,
+          loading_expense: loadingExpense,
+          other_expense: otherExpense,
+          total_acquisition_cost: totalAcquisitionCost,
+          supplier_id: payload.supplier_id || null,
+          reason: payload.reason || `Product IN (${variant.package_label})`,
+          movement_date: movementDate,
+          reference_type: 'PRODUCT_IN',
+          reference_id: null,
+          performed_by: actor.id,
+        },
+        connection
+      );
+      const updatedVariant = await variantModel.updateStock(
+        variantId,
+        after,
+        { purchasePrice: purchaseCost, resetRestockBaseline: true },
+        connection
+      );
+      await createNotification(
+        {
+          target_role: ROLES.OWNER,
+          type: 'PRODUCT_IN',
+          title: `Stock IN: ${variant.product_name} (${variant.package_label})`,
+          message: `${qty} added to ${variant.product_name} — ${variant.package_label}. Total cost: ${totalAcquisitionCost.toFixed(2)} ETB.`,
+          reference_type: 'inventory_movement',
+          reference_id: movement.id,
+        },
+        connection
+      );
+      await recordAudit(
+        {
+          userId: actor.id,
+          action: AUDIT_ACTIONS.INVENTORY_PRODUCT_IN,
+          entityType: 'inventory_movement',
+          entityId: movement.id,
+          metadata: { variant_id: variantId, product_id: variant.product_id, quantity: qty, before, after },
+          ...meta,
+        },
+        connection
+      );
+      return { variant: updatedVariant, movement };
+    }
+
     const product = await productModel.findByIdForUpdate(payload.product_id, connection);
     if (!product) throw notFound('Product not found');
 
@@ -141,6 +202,53 @@ export async function recordProductOut(payload, actor, meta = {}) {
     : new Date().toISOString().slice(0, 10);
 
   return withTransaction(async (connection) => {
+    const variantId = payload.variant_id ? Number(payload.variant_id) : null;
+    if (variantId) {
+      const variant = await variantModel.findByIdForUpdate(variantId, connection);
+      if (!variant) throw notFound('Package variant not found');
+      const before = roundQty(variant.stock_quantity);
+      if (before < qty) {
+        throw badRequest(
+          `Insufficient stock for ${variant.product_name} (${variant.package_label}). Available: ${before}, requested removal: ${qty}`,
+          null,
+          'INSUFFICIENT_STOCK'
+        );
+      }
+      const after = roundQty(before - qty);
+      const movement = await inventoryModel.createMovement(
+        {
+          product_id: variant.product_id,
+          variant_id: variantId,
+          variant_label: variant.package_label,
+          movement_type: 'PRODUCT_OUT',
+          quantity: qty,
+          quantity_before: before,
+          quantity_after: after,
+          unit_cost: variant.purchase_price,
+          reason: `${payload.reason.trim()} (${variant.package_label})`,
+          damage_or_expiry_details: payload.damage_or_expiry_details || null,
+          movement_date: movementDate,
+          reference_type: 'PRODUCT_OUT',
+          reference_id: null,
+          performed_by: actor.id,
+        },
+        connection
+      );
+      const updatedVariant = await variantModel.updateStock(variantId, after, {}, connection);
+      await createNotification(
+        {
+          target_role: ROLES.OWNER,
+          type: 'PRODUCT_OUT',
+          title: `Stock OUT: ${variant.product_name} (${variant.package_label})`,
+          message: `${qty} removed from ${variant.product_name} — ${variant.package_label}. Reason: ${payload.reason.trim()}`,
+          reference_type: 'inventory_movement',
+          reference_id: movement.id,
+        },
+        connection
+      );
+      return { variant: updatedVariant, movement };
+    }
+
     const product = await productModel.findByIdForUpdate(payload.product_id, connection);
     if (!product) throw notFound('Product not found');
 
