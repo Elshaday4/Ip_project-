@@ -28,7 +28,7 @@ function extractByMethod(rows = [], method) {
 }
 
 export async function getFinancialSummary({ startDate, endDate } = {}) {
-  const [sales, allocations, repayments, cogs, expenses, debtSummary, inventory] = await Promise.all([
+  const [sales, allocations, repayments, cogs, expenses, debtSummary, inventory, variantValuation] = await Promise.all([
     reportModel.getSalesTotals({ startDate, endDate }),
     reportModel.getAllocationsCollected({ startDate, endDate }),
     reportModel.getDebtRepaymentsCollected({ startDate, endDate }),
@@ -36,6 +36,7 @@ export async function getFinancialSummary({ startDate, endDate } = {}) {
     reportModel.getExpensesSummary({ startDate, endDate }),
     reportModel.getDebtSummary(),
     reportModel.getInventoryValuation(),
+    variantModel.getVariantValuation().catch(() => null),
   ]);
 
   const cashFromSales = extractByMethod(allocations, 'CASH');
@@ -124,10 +125,18 @@ export async function getFinancialSummary({ startDate, endDate } = {}) {
     inventory_valuation: {
       total_products: Number(inventory?.total_products || 0),
       total_units: Number(inventory?.total_units || 0),
-      cost_value: roundMoney(inventory?.cost_value || 0),
-      retail_value: roundMoney(inventory?.retail_value || 0),
-      low_stock_count: Number(inventory?.low_stock_count || 0),
-      out_of_stock_count: Number(inventory?.out_of_stock_count || 0),
+      cost_value: variantValuation && variantValuation.total_variants > 0
+        ? variantValuation.cost_value
+        : roundMoney(inventory?.cost_value || 0),
+      retail_value: variantValuation && variantValuation.total_variants > 0
+        ? variantValuation.retail_value
+        : roundMoney(inventory?.retail_value || 0),
+      low_stock_count: variantValuation && variantValuation.total_variants > 0
+        ? Number(variantValuation.low_stock_count || 0)
+        : Number(inventory?.low_stock_count || 0),
+      out_of_stock_count: variantValuation && variantValuation.total_variants > 0
+        ? Number(variantValuation.out_of_stock_count || 0)
+        : Number(inventory?.out_of_stock_count || 0),
     },
   };
 }
@@ -140,7 +149,7 @@ export async function getDashboardOverview() {
     reportModel.getSalesTotals(ranges.monthly),
     getFinancialSummary(),
     reportModel.getBestSellingProducts({ limit: 10 }),
-    productModel.findLowStock(),
+    variantModel.findLowStock().catch(() => productModel.findLowStock()),
   ]);
 
   return {
@@ -199,7 +208,7 @@ export async function getInventoryReport() {
       out_of_stock_count: Number(variantValuation?.out_of_stock_count ?? valuation?.out_of_stock_count ?? 0),
       note: 'Total stock value sums monetary value per variant — incompatible package quantities are never combined.',
     },
-    low_stock_products: lowStock,
+    low_stock_products: lowStockVariants.length > 0 ? lowStockVariants : lowStock,
     low_stock_variants: lowStockVariants,
   };
 }

@@ -10,6 +10,7 @@ const router = Router();
 
 router.get('/movements', authenticate, authorize(ROLES.OWNER, ROLES.SUPPLIER_MANAGER), asyncHandler(inventoryController.movements));
 router.get('/low-stock', authenticate, authorize(ROLES.OWNER, ROLES.SUPPLIER_MANAGER), asyncHandler(inventoryController.lowStock));
+router.post('/low-stock/notify', authenticate, authorize(ROLES.SUPPLIER_MANAGER, ROLES.OWNER), asyncHandler(inventoryController.notifyLowStock));
 // Owner does NOT have permission to record Product IN directly — Supplier Manager confirms stock in.
 router.post('/in', authenticate, authorize(ROLES.SUPPLIER_MANAGER), productInValidator, handleValidationErrors, asyncHandler(inventoryController.productIn));
 router.post('/out', authenticate, authorize(ROLES.OWNER, ROLES.SUPPLIER_MANAGER), productOutValidator, handleValidationErrors, asyncHandler(inventoryController.productOut));

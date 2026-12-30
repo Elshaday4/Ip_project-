@@ -217,11 +217,49 @@ export async function createSale(payload, actor, meta = {}) {
       );
     }
 
-    // Validate Owner-issued Borrow IDs & credit limits for every BORROW allocation
+    // Validate Owner-issued Borrow IDs OR Buyer Name + Phone + FAN for every BORROW allocation
     let resolvedCustomerName = payload.customer_name ? String(payload.customer_name).trim() : null;
+    const directBuyerName = payload.buyer_name ? String(payload.buyer_name).trim() : null;
+    const directBuyerPhone = payload.buyer_phone ? String(payload.buyer_phone).trim() : null;
+    const directBuyerAddress = payload.buyer_address ? String(payload.buyer_address).trim() : null;
+    const directBuyerFan = payload.buyer_fan ? String(payload.buyer_fan).replace(/[\s-]/g, '') : null;
+    let usedDirectFanCredit = false;
+
     const borrowRunningByCustomer = new Map();
     for (const alloc of allocations) {
       if (alloc.method === 'BORROW') {
+        if (!alloc.borrow_id && directBuyerFan && directBuyerName) {
+          if (!/^\d{16}$/.test(directBuyerFan)) {
+            throw badRequest('FAN (National ID) must be exactly 16 digits', null, 'INVALID_FAN');
+          }
+          if (!directBuyerPhone) {
+            throw badRequest('Buyer phone number is required for credit sales', null, 'BUYER_PHONE_REQUIRED');
+          }
+          // Find existing customer by phone or create one cleanly
+          const existingCust = await customerModel.findAll({ search: directBuyerPhone, limit: 10, offset: 0 }, connection);
+          let cust = (existingCust.rows || []).find((c) => String(c.phone || '').trim() === directBuyerPhone);
+          if (!cust) {
+            cust = await customerModel.create(
+              {
+                full_name: directBuyerName,
+                phone: directBuyerPhone,
+                email: null,
+                address: directBuyerAddress || null,
+                notes: `National ID FAN: ${directBuyerFan}`,
+              },
+              connection
+            );
+          } else if (directBuyerAddress && !cust.address) {
+            await customerModel.update(cust.id, { address: directBuyerAddress }, connection);
+          }
+          alloc.customer_id = cust.id;
+          alloc.customer_borrow_id_id = null;
+          alloc.issued_borrow_code = directBuyerFan;
+          resolvedCustomerName = directBuyerName;
+          usedDirectFanCredit = true;
+          continue;
+        }
+
         const borrowRecord = await validateBorrowIdCode(alloc.borrow_id, connection);
         const currentDebt = roundMoney(borrowRecord.outstanding_debt || 0);
         const addedInSale = roundMoney((borrowRunningByCustomer.get(borrowRecord.customer_id) || 0) + alloc.amount);
@@ -268,9 +306,38 @@ export async function createSale(payload, actor, meta = {}) {
       connection
     );
 
-    // 6. Create sale items
-    for (const item of saleItems) {
-      await saleModel.createSaleItem({ sale_id: saleId, ...item }, connection);
+    // 6. Create sale items (+ mirror to credit_purchases when paid on credit via National ID FAN)
+    for (let i = 0; i < saleItems.length; i++) {
+      const item = saleItems[i];
+      const saleItemId = await saleModel.createSaleItem({ sale_id: saleId, ...item }, connection);
+      if (usedDirectFanCredit) {
+        const cpCode = `CRP-${receiptNumber.replace(/^SQF-/, '')}-${i + 1}`;
+        const label = item.variant_label ? `${item.product_name} (${item.variant_label})` : item.product_name;
+        await query(
+          `INSERT INTO credit_purchases (
+            credit_code, sale_id, sale_item_id, product_id, variant_id,
+            buyer_name, buyer_fan, product_name, quantity,
+            unit_price, total_amount, amount_paid, amount_owed, status, notes, recorded_by
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'OPEN', ?, ?)`,
+          [
+            cpCode,
+            saleId,
+            saleItemId || null,
+            item.product_id || null,
+            item.variant_id || null,
+            directBuyerName,
+            directBuyerFan,
+            label,
+            item.quantity,
+            item.unit_price,
+            item.subtotal,
+            item.subtotal,
+            `Phone: ${directBuyerPhone}${directBuyerAddress ? ` | Address: ${directBuyerAddress}` : ''} | Receipt: ${receiptNumber}`,
+            actor.id,
+          ],
+          connection
+        );
+      }
     }
 
     // 7. Create payment & payment_allocations + debts for BORROW allocations
@@ -561,6 +628,15 @@ export async function cancelSale(id, payload, actor, meta = {}) {
       }
     }
 
+    // Close linked Credit Purchases (FK sale_id first, legacy notes fallback)
+    await query(
+      `UPDATE credit_purchases
+       SET status = 'CLOSED', amount_owed = 0
+       WHERE (sale_id = ? OR notes LIKE ?) AND status <> 'CLOSED'`,
+      [id, `%Receipt: ${sale.receipt_number}%`],
+      connection
+    );
+
     // Cancel active Delivery Request (Feature #9)
     await deliveryModel.cancelBySaleId(id, connection);
 
@@ -730,6 +806,40 @@ export async function cancelSaleItem(saleId, itemId, payload, actor, meta = {}) 
       await query(
         'UPDATE sale_items SET quantity = ?, subtotal = ? WHERE id = ? AND sale_id = ?',
         [nextItemQty, nextItemSubtotal, itemId, saleId],
+        connection
+      );
+    }
+
+    // Mirror item cancellation to credit_purchases (FK sale_item_id first, legacy notes fallback)
+    const cpItemLabel = targetItem.variant_label
+      ? `${targetItem.product_name} (${targetItem.variant_label})`
+      : targetItem.product_name;
+    if (isCancellingAllOfItem) {
+      await query(
+        `UPDATE credit_purchases
+         SET status = 'CLOSED', amount_owed = 0
+         WHERE (sale_item_id = ? OR ((sale_id = ? OR notes LIKE ?) AND product_name = ?)) AND status <> 'CLOSED'`,
+        [itemId, saleId, `%Receipt: ${sale.receipt_number}%`, cpItemLabel],
+        connection
+      );
+    } else {
+      await query(
+        `UPDATE credit_purchases
+         SET quantity = ?,
+             total_amount = ?,
+             amount_owed = GREATEST(0, ? - amount_paid),
+             status = CASE WHEN (? - amount_paid) <= 0 THEN 'CLOSED' ELSE status END
+         WHERE (sale_item_id = ? OR ((sale_id = ? OR notes LIKE ?) AND product_name = ?)) AND status <> 'CLOSED'`,
+        [
+          nextItemQty,
+          nextItemSubtotal,
+          nextItemSubtotal,
+          nextItemSubtotal,
+          itemId,
+          saleId,
+          `%Receipt: ${sale.receipt_number}%`,
+          cpItemLabel,
+        ],
         connection
       );
     }

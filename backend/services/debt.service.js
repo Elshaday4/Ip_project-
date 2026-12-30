@@ -1,4 +1,4 @@
-import { withTransaction } from '../config/db.js';
+import { query, withTransaction } from '../config/db.js';
 import * as debtModel from '../models/debt.model.js';
 import * as customerModel from '../models/customer.model.js';
 import { badRequest, conflict, notFound } from '../utils/AppError.js';
@@ -114,6 +114,46 @@ export async function recordRepayment(debtId, payload, actor, meta = {}) {
       },
       connection
     );
+
+    // Mirror repayment into linked credit_purchases (FK debt_id / sale_id first, legacy notes fallback)
+    // Partial repayment -> PARTIAL; full repayment -> CLOSED
+    let receiptNumber = null;
+    if (debt.sale_id) {
+      const saleRows = await query('SELECT receipt_number FROM sales WHERE id = ? LIMIT 1', [debt.sale_id], connection);
+      receiptNumber = saleRows[0]?.receipt_number || null;
+    }
+    if (!receiptNumber && debt.notes) {
+      const m = String(debt.notes).match(/SQF-\d{8}-[A-Z0-9]+/i);
+      if (m) receiptNumber = m[0];
+    }
+    if (debt.id || debt.sale_id || receiptNumber) {
+      const cpRows = await query(
+        `SELECT id, total_amount, amount_paid, amount_owed, status
+         FROM credit_purchases
+         WHERE (debt_id = ? OR sale_id = ? OR notes LIKE ?) AND status IN ('OPEN', 'PARTIAL')
+         ORDER BY id ASC
+         FOR UPDATE`,
+        [debt.id || -1, debt.sale_id || -1, receiptNumber ? `%Receipt: ${receiptNumber}%` : '__NONE__'],
+        connection
+      );
+      let remainingPay = amount;
+      for (const cp of cpRows) {
+        if (remainingPay <= 0) break;
+        const rowOwed = roundMoney(cp.amount_owed);
+        const apply = Math.min(rowOwed, remainingPay);
+        const nextCpPaid = roundMoney(Number(cp.amount_paid || 0) + apply);
+        const nextCpOwed = Math.max(0, roundMoney(rowOwed - apply));
+        const nextCpStatus = nextCpOwed <= 0 ? 'CLOSED' : 'PARTIAL';
+        await query(
+          `UPDATE credit_purchases
+           SET amount_paid = ?, amount_owed = ?, status = ?
+           WHERE id = ?`,
+          [nextCpPaid, nextCpOwed, nextCpStatus, cp.id],
+          connection
+        );
+        remainingPay = roundMoney(remainingPay - apply);
+      }
+    }
 
     await createNotification(
       {

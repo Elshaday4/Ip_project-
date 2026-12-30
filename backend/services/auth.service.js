@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import config from '../config/environment.js';
 import { query } from '../config/db.js';
 import * as userModel from '../models/user.model.js';
 import { hashPassword, comparePassword } from '../utils/password.js';
@@ -164,8 +165,8 @@ export async function requestPasswordReset(payload, meta = {}) {
       ...meta,
     });
 
-    // When no SMTP mail server is configured in local/test mode, expose verification code ONLY for local reset UX
-    if (!process.env.SMTP_HOST) {
+    // When no SMTP mail server is configured in local/test mode, expose verification code ONLY outside production
+    if (!config.isProduction && !process.env.SMTP_HOST) {
       devTokenInfo = {
         delivery_mode: 'LOCAL_NO_SMTP',
         reset_token: rawToken,

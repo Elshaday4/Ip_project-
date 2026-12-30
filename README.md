@@ -75,13 +75,21 @@ SuqFlow/
    ```bash
    npm install
    ```
-3. Initialize the database schema in `database/schema.sql`.
+3. Apply all database migrations (`database/migrations/001`–`009`):
+   ```bash
+   npm --workspace=backend run migrate
+   ```
+   *(Note: `database/schema.sql` is the legacy Migration 001 snapshot only; always use `migrate` for a complete schema.)*
 4. Start the server:
    ```bash
    npm run dev
    ```
-5. Open `http://localhost:3000` in your browser (API health check: `http://localhost:3000/api/health`).
+5. Open `http://localhost:3000` in your browser (API health check with live DB ping: `http://localhost:3000/api/v1/health`).
+6. Run the automated backend test suite:
+   ```bash
+   npm test
+   ```
 
 ## Current Status
 
-This repository is organized into `frontend/`, `backend/`, and `database/` while preserving all existing code and history. Planned items not yet present in this repository (not created as empty placeholders) include role pages, `frontend/login.html`, `frontend/css/responsive.css`, `database/seed.sql`, `docs/*.md`, and `design/stitch_suqflow_management_system_ui_ux.zip`.
+SuqFlow includes role-based dashboards (`Owner`, `Cashier`, and `Stock Manager`), `frontend/login.html`, package-size-based inventory variants with unique barcodes, POS sales with cash/bank/credit/split payments, 16-digit National ID (`FAN`) credit tracking with automatic returning-buyer lookup, procurement with partial-delivery tracking, daily closing reports (CSV export), expense tracking, annual tax savings reserve, notifications, audit logs, and automated Jest + Supertest test suites.

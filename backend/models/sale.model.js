@@ -211,12 +211,14 @@ export async function findLineItemsHistory(
     `SELECT si.id AS item_id, si.sale_id, s.receipt_number, s.created_at AS sale_date,
             s.customer_name, s.cashier_id, u.full_name AS cashier_name,
             s.payment_mode, s.status AS sale_status, s.total_amount AS transaction_total,
-            si.product_id, p.sku AS product_sku, si.product_name,
+            dr.status AS delivery_status,
+            si.product_id, si.variant_id, si.variant_label, p.sku AS product_sku, si.product_name,
             si.quantity, si.unit_price, si.subtotal
      FROM sale_items si
      JOIN sales s ON s.id = si.sale_id
      JOIN users u ON u.id = s.cashier_id
      LEFT JOIN products p ON p.id = si.product_id
+     LEFT JOIN delivery_requests dr ON dr.sale_id = s.id
      ${whereClause}
      ORDER BY s.created_at DESC, s.id DESC, si.id ASC
      LIMIT ? OFFSET ?`,

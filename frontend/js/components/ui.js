@@ -51,6 +51,7 @@ export function statusBadge(status) {
     REVOKED: 'badge-danger',
     SALE: 'badge-info',
     CANCELLED: 'badge-danger',
+    CLOSED: 'badge-danger',
     REVERSED: 'badge-danger',
     PRODUCT_OUT: 'badge-danger',
     REJECTED: 'badge-danger',

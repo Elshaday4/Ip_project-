@@ -57,6 +57,7 @@ function createInitialState() {
       password_reset_tokens: 1,
       product_categories: 1,
       product_variants: 1,
+      credit_purchases: 1,
     },
     tables: {
       users: [],
@@ -82,6 +83,7 @@ function createInitialState() {
       password_reset_tokens: [],
       product_categories: [],
       product_variants: [],
+      credit_purchases: [],
     },
   };
 }
@@ -1796,6 +1798,175 @@ export function createMockPool() {
       );
       if (pr) Object.assign(pr, updates, { updated_at: nowIso() });
       return [{ affectedRows: pr ? 1 : 0 }];
+    }
+
+    if (upper.startsWith("INSERT INTO CREDIT_PURCHASES")) {
+      const hasFkCols = upper.includes("SALE_ITEM_ID");
+      const row = hasFkCols
+        ? insertRow("credit_purchases", {
+            credit_code: params[0],
+            sale_id: params[1],
+            sale_item_id: params[2],
+            debt_id: null,
+            product_id: params[3],
+            variant_id: params[4],
+            buyer_name: params[5],
+            buyer_fan: params[6],
+            product_name: params[7],
+            quantity: Number(params[8]),
+            unit_price: Number(params[9]),
+            total_amount: Number(params[10]),
+            amount_paid: 0,
+            amount_owed: Number(params[11]),
+            status: "OPEN",
+            notes: params[12] || null,
+            recorded_by: params[13],
+          })
+        : insertRow("credit_purchases", {
+            credit_code: params[0],
+            sale_id: null,
+            sale_item_id: null,
+            debt_id: null,
+            product_id: null,
+            variant_id: null,
+            buyer_name: params[1],
+            buyer_fan: params[2],
+            product_name: params[3],
+            quantity: Number(params[4]),
+            unit_price: Number(params[5]),
+            total_amount: Number(params[6]),
+            amount_paid: 0,
+            amount_owed: Number(params[7]),
+            status: "OPEN",
+            notes: params[8] || null,
+            recorded_by: params[9],
+          });
+      return [{ insertId: row.id, affectedRows: 1 }];
+    }
+    if (upper.startsWith("SELECT") && upper.includes("FROM CREDIT_PURCHASES")) {
+      let rows = [...state.tables.credit_purchases];
+      if (upper.includes("DEBT_ID = ?") && upper.includes("IN ('OPEN', 'PARTIAL')")) {
+        const [debtId, saleId, notesLike] = params;
+        rows = rows.filter(
+          (r) =>
+            (r.status === "OPEN" || r.status === "PARTIAL") &&
+            ((r.debt_id && r.debt_id == debtId) ||
+              (r.sale_id && r.sale_id == saleId) ||
+              (notesLike !== "__NONE__" && likeMatch(r.notes, notesLike)))
+        );
+        rows.sort((a, b) => a.id - b.id);
+        return [rows];
+      }
+      if (upper.includes("WHERE NOTES LIKE ?") && upper.includes("IN ('OPEN', 'PARTIAL')")) {
+        rows = rows.filter(
+          (r) =>
+            likeMatch(r.notes, params[0]) &&
+            (r.status === "OPEN" || r.status === "PARTIAL")
+        );
+        rows.sort((a, b) => a.id - b.id);
+        return [rows];
+      }
+      if (upper.includes("WHERE BUYER_FAN = ?")) {
+        rows = rows.filter((r) => r.buyer_fan === params[0]);
+        rows.sort((a, b) => b.id - a.id);
+        return [rows];
+      }
+      if (upper.startsWith("SELECT COUNT(*)")) {
+        return [[{ total: rows.length }]];
+      }
+      rows.sort((a, b) => b.id - a.id);
+      return [applyLimitOffset(rows, sql, params)];
+    }
+    if (upper.startsWith("UPDATE CREDIT_PURCHASES")) {
+      if (upper.includes("SET AMOUNT_PAID = ?, AMOUNT_OWED = ?, STATUS = ?")) {
+        const [amount_paid, amount_owed, status, id] = params;
+        const cp = state.tables.credit_purchases.find((r) => r.id == id);
+        if (cp) {
+          cp.amount_paid = Number(amount_paid);
+          cp.amount_owed = Number(amount_owed);
+          cp.status = status;
+          cp.updated_at = nowIso();
+        }
+        return [{ affectedRows: cp ? 1 : 0 }];
+      }
+      if (upper.includes("SET QUANTITY = ?") && upper.includes("SALE_ITEM_ID = ?")) {
+        const [nextQty, nextSubtotal1, nextSubtotal2, nextSubtotal3, itemId, saleId, notesLike, prodName] = params;
+        let affected = 0;
+        for (const cp of state.tables.credit_purchases) {
+          const matched =
+            (cp.sale_item_id && cp.sale_item_id == itemId) ||
+            (((cp.sale_id && cp.sale_id == saleId) || likeMatch(cp.notes, notesLike)) &&
+              cp.product_name === prodName);
+          if (matched && cp.status !== "CLOSED") {
+            cp.quantity = Number(nextQty);
+            cp.total_amount = Number(nextSubtotal1);
+            cp.amount_owed = Math.max(0, round2(Number(nextSubtotal2) - Number(cp.amount_paid || 0)));
+            if (Number(nextSubtotal3) - Number(cp.amount_paid || 0) <= 0) cp.status = "CLOSED";
+            cp.updated_at = nowIso();
+            affected++;
+          }
+        }
+        return [{ affectedRows: affected }];
+      }
+      if (upper.includes("STATUS = 'CLOSED'") && upper.includes("SALE_ITEM_ID = ?")) {
+        const [itemId, saleId, notesLike, prodName] = params;
+        let affected = 0;
+        for (const cp of state.tables.credit_purchases) {
+          const matched =
+            (cp.sale_item_id && cp.sale_item_id == itemId) ||
+            (((cp.sale_id && cp.sale_id == saleId) || likeMatch(cp.notes, notesLike)) &&
+              cp.product_name === prodName);
+          if (matched && cp.status !== "CLOSED") {
+            cp.status = "CLOSED";
+            cp.amount_owed = 0;
+            cp.updated_at = nowIso();
+            affected++;
+          }
+        }
+        return [{ affectedRows: affected }];
+      }
+      if (upper.includes("STATUS = 'CLOSED'") && upper.includes("SALE_ID = ?")) {
+        const [saleId, notesLike] = params;
+        let affected = 0;
+        for (const cp of state.tables.credit_purchases) {
+          const matched = (cp.sale_id && cp.sale_id == saleId) || likeMatch(cp.notes, notesLike);
+          if (matched && cp.status !== "CLOSED") {
+            cp.status = "CLOSED";
+            cp.amount_owed = 0;
+            cp.updated_at = nowIso();
+            affected++;
+          }
+        }
+        return [{ affectedRows: affected }];
+      }
+      if (upper.includes("SET QUANTITY = ?") && upper.includes("PRODUCT_NAME = ?")) {
+        const [nextQty, nextSubtotal1, nextSubtotal2, nextSubtotal3, notesLike, prodName] = params;
+        let affected = 0;
+        for (const cp of state.tables.credit_purchases) {
+          if (likeMatch(cp.notes, notesLike) && cp.product_name === prodName && cp.status !== "CLOSED") {
+            cp.quantity = Number(nextQty);
+            cp.total_amount = Number(nextSubtotal1);
+            cp.amount_owed = Math.max(0, round2(Number(nextSubtotal2) - Number(cp.amount_paid || 0)));
+            if (Number(nextSubtotal3) - Number(cp.amount_paid || 0) <= 0) cp.status = "CLOSED";
+            cp.updated_at = nowIso();
+            affected++;
+          }
+        }
+        return [{ affectedRows: affected }];
+      }
+      if (upper.includes("STATUS = 'CLOSED'")) {
+        const [notesLike] = params;
+        let affected = 0;
+        for (const cp of state.tables.credit_purchases) {
+          if (likeMatch(cp.notes, notesLike) && cp.status !== "CLOSED") {
+            cp.status = "CLOSED";
+            cp.amount_owed = 0;
+            cp.updated_at = nowIso();
+            affected++;
+          }
+        }
+        return [{ affectedRows: affected }];
+      }
     }
 
     throw new Error(`MockDB unhandled query: ${sql}`);

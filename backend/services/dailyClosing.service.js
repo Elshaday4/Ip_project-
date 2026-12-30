@@ -46,15 +46,19 @@ export async function buildCashierClosingSummary(user, closingDate = todayIso())
   const completed = sales.filter((s) => s.status === 'COMPLETED');
   const cancelled = sales.filter((s) => s.status === 'CANCELLED');
 
+  const debtRepaymentsTotal = roundMoney(repayments.reduce((a, r) => a + Number(r.amount || 0), 0));
+  const borrowSalesGross = roundMoney(completed.reduce((a, s) => a + Number(s.borrow_amount || 0), 0));
+
   const totals = {
     total_sales: roundMoney(completed.reduce((a, s) => a + Number(s.total_amount || 0), 0)),
     cash_sales: roundMoney(completed.reduce((a, s) => a + Number(s.cash_amount || 0), 0)),
     bank_sales: roundMoney(completed.reduce((a, s) => a + Number(s.bank_amount || 0), 0)),
-    borrow_sales: roundMoney(completed.reduce((a, s) => a + Number(s.borrow_amount || 0), 0)),
+    borrow_sales_gross: borrowSalesGross,
+    borrow_sales: Math.max(0, roundMoney(borrowSalesGross - debtRepaymentsTotal)),
     multiple_payment_count: completed.filter((s) => s.payment_mode === 'MULTIPLE').length,
     completed_count: completed.length,
     cancelled_count: cancelled.length,
-    debt_repayments_total: roundMoney(repayments.reduce((a, r) => a + Number(r.amount || 0), 0)),
+    debt_repayments_total: debtRepaymentsTotal,
     debt_repayments_count: repayments.length,
   };
 

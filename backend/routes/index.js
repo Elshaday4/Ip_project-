@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { testConnection } from '../config/db.js';
 import authRoutes from './auth.routes.js';
 import userRoutes from './user.routes.js';
 import productRoutes from './product.routes.js';
@@ -19,11 +20,17 @@ import dailyClosingRoutes from './dailyClosing.routes.js';
 import taxRoutes from './tax.routes.js';
 import categoryRoutes from './category.routes.js';
 import variantRoutes from './variant.routes.js';
+import creditPurchaseRoutes from './creditPurchase.routes.js';
 
 const router = Router();
 
-router.get('/health', (_req, res) => {
-  res.status(200).json({ status: 'ok', service: 'SuqFlow API', version: 'v1' });
+router.get('/health', async (_req, res) => {
+  try {
+    await testConnection();
+    return res.status(200).json({ status: 'ok', service: 'SuqFlow API', version: 'v1', database: 'connected' });
+  } catch {
+    return res.status(503).json({ status: 'degraded', service: 'SuqFlow API', version: 'v1', database: 'disconnected' });
+  }
 });
 
 router.use('/auth', authRoutes);
@@ -41,6 +48,7 @@ router.use('/daily-closings', dailyClosingRoutes);
 router.use('/tax-settings', taxRoutes);
 router.use('/categories', categoryRoutes);
 router.use('/variants', variantRoutes);
+router.use('/credit-purchases', creditPurchaseRoutes);
 router.use('/expenses', expenseRoutes);
 router.use('/product-requests', productRequestRoutes);
 router.use('/notifications', notificationRoutes);

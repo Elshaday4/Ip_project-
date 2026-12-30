@@ -110,10 +110,8 @@ export async function performLogout() {
         } catch {
           // Proceed clearing local session even if token already expired
         } finally {
-          const prevRole = getStoredUser()?.role;
           clearSession();
-          const target = prevRole ? `/login.html?role=${encodeURIComponent(prevRole)}` : '/login.html';
-          window.location.replace(target);
+          window.location.replace('/login.html');
         }
       });
     },

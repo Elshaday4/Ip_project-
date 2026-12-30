@@ -14,6 +14,9 @@ const isTest = nodeEnv === 'test';
 if (isProduction && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
   throw new Error('JWT_SECRET must be set to a strong string (at least 32 characters) in production.');
 }
+if (isProduction && (!process.env.CORS_ORIGIN || process.env.CORS_ORIGIN.trim() === '*')) {
+  throw new Error('CORS_ORIGIN must be set to explicit allowed origin(s) in production (cannot be "*").');
+}
 
 const config = {
   env: nodeEnv,

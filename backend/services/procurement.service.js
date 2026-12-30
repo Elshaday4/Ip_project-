@@ -342,6 +342,61 @@ export async function reportMismatch(id, payload, actor, meta = {}) {
   });
 }
 
+async function upsertProcurementVariant(reqRow, product, addedQty, purchaseCost, connection) {
+  let targetVariant = null;
+  if (reqRow.variant_id) {
+    targetVariant = await variantModel.findByIdForUpdate(Number(reqRow.variant_id), connection);
+    if (targetVariant) {
+      const vAfter = roundQty(Number(targetVariant.stock_quantity) + addedQty);
+      targetVariant = await variantModel.updateStock(
+        targetVariant.id,
+        vAfter,
+        { purchasePrice: purchaseCost, resetRestockBaseline: true },
+        connection
+      );
+      return targetVariant;
+    }
+  }
+
+  const label = variantModel.buildPackageLabel({
+    package_type: reqRow.package_type || reqRow.unit || 'Unit',
+    package_size_value: reqRow.package_size_value || 1,
+    package_size_unit: reqRow.package_size_unit || reqRow.unit || 'units',
+    units_per_package: reqRow.units_per_package || 1,
+    package_label: reqRow.package_label,
+  });
+  const existingVars = await variantModel.findByProductId(product.id, { includeInactive: true }, connection);
+  const matchVar = existingVars.find(
+    (v) => String(v.package_label || '').trim().toLowerCase() === label.toLowerCase()
+  );
+  if (matchVar) {
+    const vAfter = roundQty(Number(matchVar.stock_quantity) + addedQty);
+    return variantModel.updateStock(
+      matchVar.id,
+      vAfter,
+      { purchasePrice: purchaseCost, resetRestockBaseline: true },
+      connection
+    );
+  }
+  return variantModel.create(
+    {
+      product_id: product.id,
+      variant_code: generateVariantCode(),
+      barcode: reqRow.variant_barcode || generateBarcode(),
+      package_type: reqRow.package_type || reqRow.unit || 'Unit',
+      package_label: label,
+      package_size_value: Number(reqRow.package_size_value || 1),
+      package_size_unit: reqRow.package_size_unit || reqRow.unit || 'units',
+      units_per_package: Number(reqRow.units_per_package || 1),
+      stock_quantity: addedQty,
+      purchase_price: purchaseCost,
+      selling_price: roundMoney(reqRow.selling_price || product.selling_price || purchaseCost),
+      reorder_level: roundQty(reqRow.reorder_level ?? product.reorder_level ?? 5),
+    },
+    connection
+  );
+}
+
 /**
  * Supplier Manager confirms Product IN from an Owner procurement request (transactional, once only).
  */
@@ -356,7 +411,13 @@ export async function confirmProcurement(id, actor, meta = {}) {
       throw conflict('Cannot confirm a cancelled procurement request');
     }
 
-    const qty = roundQty(reqRow.quantity);
+    const totalExpected = roundQty(reqRow.base_quantity || reqRow.quantity);
+    const prevDelivered = roundQty(reqRow.delivered_quantity || 0);
+    const qty = roundQty(
+      prevDelivered > 0
+        ? Math.max(0, totalExpected - prevDelivered)
+        : (Number(reqRow.remaining_quantity) > 0 ? Number(reqRow.remaining_quantity) : reqRow.quantity)
+    );
     const purchaseCost = roundMoney(reqRow.cost_per_unit > 0 ? reqRow.cost_per_unit : reqRow.purchase_cost);
     const transportExpense = roundMoney(reqRow.transport_expense || 0);
     const loadingExpense = roundMoney(reqRow.loading_expense || 0);
@@ -402,59 +463,8 @@ export async function confirmProcurement(id, actor, meta = {}) {
       connection
     );
 
-    // Package-size variant handling: find or create exact variant WITHOUT merging different sizes
-    let targetVariant = null;
-    if (reqRow.variant_id) {
-      targetVariant = await variantModel.findByIdForUpdate(Number(reqRow.variant_id), connection);
-      if (targetVariant) {
-        const vAfter = roundQty(Number(targetVariant.stock_quantity) + qty);
-        targetVariant = await variantModel.updateStock(
-          targetVariant.id,
-          vAfter,
-          { purchasePrice: purchaseCost, resetRestockBaseline: true },
-          connection
-        );
-      }
-    } else if (reqRow.package_label || reqRow.package_size_value) {
-      const label = variantModel.buildPackageLabel({
-        package_type: reqRow.package_type || reqRow.unit || 'Unit',
-        package_size_value: reqRow.package_size_value || 1,
-        package_size_unit: reqRow.package_size_unit || reqRow.unit || 'units',
-        units_per_package: reqRow.units_per_package || 1,
-        package_label: reqRow.package_label,
-      });
-      const existingVars = await variantModel.findByProductId(product.id, { includeInactive: true }, connection);
-      const matchVar = existingVars.find(
-        (v) => String(v.package_label || '').trim().toLowerCase() === label.toLowerCase()
-      );
-      if (matchVar) {
-        const vAfter = roundQty(Number(matchVar.stock_quantity) + qty);
-        targetVariant = await variantModel.updateStock(
-          matchVar.id,
-          vAfter,
-          { purchasePrice: purchaseCost, resetRestockBaseline: true },
-          connection
-        );
-      } else {
-        targetVariant = await variantModel.create(
-          {
-            product_id: product.id,
-            variant_code: generateVariantCode(),
-            barcode: reqRow.variant_barcode || generateBarcode(),
-            package_type: reqRow.package_type || reqRow.unit || 'Unit',
-            package_label: label,
-            package_size_value: Number(reqRow.package_size_value || 1),
-            package_size_unit: reqRow.package_size_unit || reqRow.unit || 'units',
-            units_per_package: Number(reqRow.units_per_package || 1),
-            stock_quantity: qty,
-            purchase_price: purchaseCost,
-            selling_price: roundMoney(reqRow.selling_price || product.selling_price || purchaseCost),
-            reorder_level: roundQty(reqRow.reorder_level ?? product.reorder_level ?? 5),
-          },
-          connection
-        );
-      }
-    }
+    // Package-size variant handling: always find or create exact variant WITHOUT merging different sizes
+    const targetVariant = await upsertProcurementVariant(reqRow, product, qty, purchaseCost, connection);
 
     const movement = await inventoryModel.createMovement(
       {
@@ -471,12 +481,20 @@ export async function confirmProcurement(id, actor, meta = {}) {
         other_expense: otherExpense,
         total_acquisition_cost: totalAcquisitionCost,
         supplier_id: reqRow.supplier_id || null,
-        reason: `Confirmed procurement ${reqRow.request_code}${targetVariant ? ` (${targetVariant.package_label})` : ''}`,
+        reason: prevDelivered > 0
+          ? `Confirmed remaining delivery (${qty} of ${totalExpected}) for ${reqRow.request_code}${targetVariant ? ` (${targetVariant.package_label})` : ''}`
+          : `Confirmed procurement ${reqRow.request_code}${targetVariant ? ` (${targetVariant.package_label})` : ''}`,
         movement_date: movementDate,
         reference_type: 'PROCUREMENT_REQUEST',
         reference_id: reqRow.id,
         performed_by: actor.id,
       },
+      connection
+    );
+
+    await query(
+      "UPDATE procurement_requests SET variant_id = ?, delivered_quantity = ?, remaining_quantity = 0, receiving_status = 'DELIVERED' WHERE id = ?",
+      [targetVariant?.id || null, totalExpected, id],
       connection
     );
 
@@ -656,6 +674,9 @@ export async function receiveProcurement(id, payload, actor, meta = {}) {
       );
     }
 
+    // Always sync/create the exact package variant so partial deliveries appear immediately in All Stocks
+    const targetVariant = await upsertProcurementVariant(reqRow, product, deliveredNow, purchaseCost, connection);
+
     const afterQty = roundQty(product.stock_quantity);
     const totalDelivered = roundQty(prevDelivered + deliveredNow);
     const nextRemaining = Math.max(0, roundQty(totalExpected - totalDelivered));
@@ -664,6 +685,8 @@ export async function receiveProcurement(id, payload, actor, meta = {}) {
     const movement = await inventoryModel.createMovement(
       {
         product_id: product.id,
+        variant_id: targetVariant?.id || null,
+        variant_label: targetVariant?.package_label || reqRow.package_label || null,
         movement_type: 'PRODUCT_IN',
         quantity: deliveredNow,
         quantity_before: beforeQty,
@@ -671,7 +694,7 @@ export async function receiveProcurement(id, payload, actor, meta = {}) {
         unit_cost: purchaseCost,
         total_acquisition_cost: roundMoney(deliveredNow * purchaseCost),
         supplier_id: reqRow.supplier_id || null,
-        reason: `Partial delivery (${deliveredNow}/${totalExpected}) for ${reqRow.request_code}`,
+        reason: `Partial delivery (${deliveredNow}/${totalExpected}) for ${reqRow.request_code}${targetVariant ? ` (${targetVariant.package_label})` : ''}`,
         movement_date: new Date().toISOString().slice(0, 10),
         reference_type: 'PROCUREMENT_REQUEST',
         reference_id: reqRow.id,
@@ -682,12 +705,13 @@ export async function receiveProcurement(id, payload, actor, meta = {}) {
 
     await query(
       `UPDATE procurement_requests
-       SET product_id = ?, delivered_quantity = ?, remaining_quantity = ?,
+       SET product_id = ?, variant_id = ?, delivered_quantity = ?, remaining_quantity = ?,
            status = ?, receiving_status = ?, receiving_notes = ?,
            inventory_movement_id = ?, confirmed_by = ?, confirmed_at = NOW()
        WHERE id = ?`,
       [
         product.id,
+        targetVariant?.id || null,
         totalDelivered,
         nextRemaining,
         isNowComplete ? 'CONFIRMED' : 'PARTIALLY_DELIVERED',

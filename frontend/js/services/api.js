@@ -104,6 +104,7 @@ export const api = {
   // Inventory
   listMovements: (params) => apiRequest(`/inventory/movements${buildQuery(params)}`),
   lowStockInventory: () => apiRequest('/inventory/low-stock'),
+  notifyOwnerLowStock: (data = {}) => apiRequest('/inventory/low-stock/notify', { method: 'POST', body: data }),
   productIn: (data) => apiRequest('/inventory/in', { method: 'POST', body: data }),
   productOut: (data) => apiRequest('/inventory/out', { method: 'POST', body: data }),
 
@@ -151,6 +152,11 @@ export const api = {
   submitDailyClosing: (data) => apiRequest('/daily-closings/submit', { method: 'POST', body: data }),
   listDailyClosings: (params) => apiRequest(`/daily-closings${buildQuery(params)}`),
   downloadDailyClosingUrl: (id) => `${API_BASE_URL}/daily-closings/${id}/download`,
+
+  // Credit Purchases (National ID FAN)
+  listCreditPurchases: (params) => apiRequest(`/credit-purchases${buildQuery(params)}`),
+  lookupCreditByFan: (fan) => apiRequest(`/credit-purchases/fan/${encodeURIComponent(fan)}`),
+  createCreditPurchase: (data) => apiRequest('/credit-purchases', { method: 'POST', body: data }),
 
   // Debts
   listDebts: (params) => apiRequest(`/debts${buildQuery(params)}`),

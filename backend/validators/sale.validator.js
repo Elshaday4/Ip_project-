@@ -13,6 +13,15 @@ export const createSaleValidator = [
   body('customer_id').optional({ nullable: true }).isInt({ min: 1 }),
   body('customer_name').optional({ nullable: true }).isString().trim(),
   body('borrow_id').optional({ nullable: true }).isString().trim(),
+  body('buyer_name').optional({ nullable: true }).isString().trim(),
+  body('buyer_phone').optional({ nullable: true }).isString().trim(),
+  body('buyer_address').optional({ nullable: true }).isString().trim(),
+  body('buyer_fan')
+    .optional({ nullable: true, checkFalsy: true })
+    .isString()
+    .trim()
+    .matches(/^\d{16}$/)
+    .withMessage('FAN (National ID) must be exactly 16 digits'),
   body('reference_code').optional({ nullable: true }).isString().trim(),
   body('due_date').optional({ nullable: true, checkFalsy: true }).isISO8601().withMessage('due_date must be YYYY-MM-DD'),
   body('notes').optional({ nullable: true }).isString().trim(),

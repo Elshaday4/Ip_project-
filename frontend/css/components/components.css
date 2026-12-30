@@ -509,3 +509,16 @@ html.dark .form-control:focus {
   color: var(--success);
   border: 1px solid var(--success-border);
 }
+
+.clickable-card {
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.clickable-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+.clickable-card:active {
+  transform: translateY(0);
+}

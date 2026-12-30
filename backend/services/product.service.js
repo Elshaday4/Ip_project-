@@ -1,4 +1,5 @@
 import * as productModel from '../models/product.model.js';
+import * as variantModel from '../models/variant.model.js';
 import * as inventoryModel from '../models/inventory.model.js';
 import { withTransaction } from '../config/db.js';
 import { conflict, notFound } from '../utils/AppError.js';
@@ -24,6 +25,8 @@ export async function getProductById(id) {
 }
 
 export async function getLowStockProducts() {
+  const variantLow = await variantModel.findLowStock().catch(() => []);
+  if (variantLow.length > 0) return variantLow;
   return productModel.findLowStock();
 }
 

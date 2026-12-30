@@ -1,4 +1,7 @@
 -- SuqFlow (ሱቅፍሎው) — Normalized MySQL Database Schema
+-- NOTE: This file is the legacy initial (Migration 001) snapshot only.
+-- For a complete, up-to-date database setup, run: npm --workspace=backend run migrate
+-- which executes all additive migrations in database/migrations/ (001 through 009).
 -- Small Business Inventory and Sales Management System for Ethiopian Local Shops
 
 CREATE DATABASE IF NOT EXISTS suqflow
