@@ -94,7 +94,7 @@ export async function findByProductId(productId, { includeInactive = false } = {
 }
 
 export async function findAll(
-  { search, productId, category, packageSize, isActive, lowStock, sortBy = 'product_name', sortOrder = 'ASC', limit = 50, offset = 0 } = {},
+  { search, productId, category, packageSize, isActive, lowStock, status, sortBy = 'product_name', sortOrder = 'ASC', limit = 50, offset = 0 } = {},
   connection = null
 ) {
   const where = [];
@@ -137,6 +137,12 @@ export async function findAll(
   if (lowStock === 'true' || lowStock === true) {
     enriched = enriched.filter((v) => v.is_low_stock || v.is_out_of_stock);
   }
+  const st = String(status || '').trim().toUpperCase();
+  if (st === 'LOW') enriched = enriched.filter((v) => v.is_active && v.is_low_stock);
+  else if (st === 'OUT') enriched = enriched.filter((v) => v.is_active && v.is_out_of_stock);
+  else if (st === 'NORMAL') enriched = enriched.filter((v) => v.is_active && !v.is_low_stock && !v.is_out_of_stock);
+  else if (st === 'INACTIVE') enriched = enriched.filter((v) => !v.is_active);
+  else if (st === 'ACTIVE_IN_STOCK') enriched = enriched.filter((v) => v.is_active && Number(v.stock_quantity) > 0);
 
   const dir = String(sortOrder || 'ASC').toUpperCase() === 'DESC' ? -1 : 1;
   enriched.sort((a, b) => {

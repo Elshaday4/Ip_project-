@@ -122,25 +122,22 @@ export async function renderMovements({ viewEl }, state = { page: 1, movementTyp
   viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderMovements({ viewEl }, { ...state, page: Number(b.dataset.page) })));
 }
 
-export async function renderAllStocks({ viewEl }, state = { search: '', category: '', packageSize: '', status: '' }) {
+export async function renderAllStocks({ viewEl }, state = { page: 1, search: '', category: '', packageSize: '', status: '' }) {
+  const page = Number(state.page || 1);
   const [varRes, catRes] = await Promise.all([
     api.listVariants({
-      limit: 500,
+      page,
+      limit: 25,
       search: state.search,
       category: state.category,
       package_size: state.packageSize,
+      status: state.status || 'ACTIVE_IN_STOCK',
     }),
     api.listCategories(),
   ]);
-  let rows = varRes.data || [];
+  const rows = varRes.data || [];
   const categories = catRes.data || [];
-
-  if (state.status === 'LOW') rows = rows.filter((v) => v.is_active && v.is_low_stock);
-  else if (state.status === 'OUT') rows = rows.filter((v) => v.is_active && v.is_out_of_stock);
-  else if (state.status === 'NORMAL') rows = rows.filter((v) => v.is_active && !v.is_low_stock && !v.is_out_of_stock);
-  else if (state.status === 'INACTIVE') rows = rows.filter((v) => !v.is_active);
-  else rows = rows.filter((v) => v.is_active && Number(v.stock_quantity) > 0);
-
+  const totalVariants = Number(varRes.meta?.pagination?.total ?? rows.length);
   const totalStockValue = rows.reduce((sum, v) => sum + Number(v.stock_value || 0), 0);
 
   viewEl.innerHTML = `
@@ -162,8 +159,8 @@ export async function renderAllStocks({ viewEl }, state = { search: '', category
           </select>
         </div>
         <div class="flex gap-2 items-center">
-          <span class="badge badge-info">${rows.length} Variants</span>
-          <span class="badge badge-success mono">Value: ${formatETB(totalStockValue)}</span>
+          <span class="badge badge-info">${totalVariants} Variants</span>
+          <span class="badge badge-success mono">Page Value: ${formatETB(totalStockValue)}</span>
         </div>
       </div>
       <div class="table-wrap">
@@ -188,13 +185,15 @@ export async function renderAllStocks({ viewEl }, state = { search: '', category
           </tbody>
         </table>
       </div>
+      ${renderPaginationHtml(varRes.meta)}
     </div>
   `;
 
-  bindLiveSearch('as-search', (q) => renderAllStocks({ viewEl }, { ...state, search: q }));
-  document.getElementById('as-cat').addEventListener('change', (e) => renderAllStocks({ viewEl }, { ...state, category: e.target.value }));
-  document.getElementById('as-pkg').addEventListener('change', (e) => renderAllStocks({ viewEl }, { ...state, packageSize: e.target.value.trim() }));
-  document.getElementById('as-status').addEventListener('change', (e) => renderAllStocks({ viewEl }, { ...state, status: e.target.value }));
+  bindLiveSearch('as-search', (q) => renderAllStocks({ viewEl }, { ...state, page: 1, search: q }));
+  document.getElementById('as-cat').addEventListener('change', (e) => renderAllStocks({ viewEl }, { ...state, page: 1, category: e.target.value }));
+  document.getElementById('as-pkg').addEventListener('change', (e) => renderAllStocks({ viewEl }, { ...state, page: 1, packageSize: e.target.value.trim() }));
+  document.getElementById('as-status').addEventListener('change', (e) => renderAllStocks({ viewEl }, { ...state, page: 1, status: e.target.value }));
+  viewEl.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => renderAllStocks({ viewEl }, { ...state, page: Number(b.dataset.page) })));
 }
 
 export async function renderAlerts({ viewEl }) {

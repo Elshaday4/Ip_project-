@@ -30,6 +30,7 @@ router.get(
         packageSize: req.query.package_size,
         lowStock: req.query.low_stock,
         isActive: req.query.is_active,
+        status: req.query.status,
       },
       pagination,
       sort
