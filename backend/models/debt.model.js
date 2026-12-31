@@ -100,7 +100,12 @@ export async function findAll(
   const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const countRows = await query(`SELECT COUNT(*) AS total FROM debts d ${whereClause}`, params, connection);
   const rows = await query(
-    `SELECT d.*, c.full_name AS customer_name, c.phone AS customer_phone,
+    `SELECT d.*,
+            COALESCE(
+              (SELECT cp.buyer_name FROM credit_purchases cp WHERE cp.debt_id = d.id OR (d.sale_id IS NOT NULL AND cp.sale_id = d.sale_id) ORDER BY cp.id ASC LIMIT 1),
+              c.full_name
+            ) AS customer_name,
+            c.phone AS customer_phone,
             s.receipt_number, u.full_name AS created_by_name
      FROM debts d
      JOIN customers c ON c.id = d.customer_id

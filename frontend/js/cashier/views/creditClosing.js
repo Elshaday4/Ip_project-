@@ -17,7 +17,24 @@ export async function renderDebts(ctx) {
   ]);
   const creditPurchases = cpRes.data || [];
   const debts = debtRes.data || [];
-  const customers = custRes.data || [];
+  const rawCustomers = custRes.data || [];
+
+  // Ensure every buyer recorded in creditPurchases (e.g. shemsu sharing a phone number) also appears in Customers
+  const seenNames = new Set(rawCustomers.map((c) => String(c.full_name || '').trim().toLowerCase()));
+  const customers = [...rawCustomers];
+  for (const cp of creditPurchases) {
+    const key = String(cp.buyer_name || '').trim().toLowerCase();
+    if (!key || seenNames.has(key)) continue;
+    seenNames.add(key);
+    const notesStr = String(cp.notes || '');
+    const phoneMatch = notesStr.match(/Phone:\s*([^|]+)/i);
+    const addrMatch = notesStr.match(/Address:\s*([^|]+)/i);
+    customers.push({
+      full_name: cp.buyer_name,
+      phone: phoneMatch ? phoneMatch[1].trim() : '—',
+      address: addrMatch ? addrMatch[1].trim() : '—',
+    });
+  }
 
   viewEl.innerHTML = `
     <div class="card mb-4">

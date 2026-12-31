@@ -478,7 +478,10 @@ function openProcurementModal(existing, products, categories, onSaved) {
           const pkgSize = Number(pkgSel?.value || 1);
           const pkgLabelText = pkgSel?.options[pkgSel.selectedIndex]?.text || '';
           const unitVal = card.querySelector('.prc-unit').value;
-          const variantLabel = pkgSize !== 1 && pkgLabelText ? `${unitVal} — ${pkgLabelText}` : `${unitVal} — Standard`;
+          const chosenLiterRaw = card.querySelector('.prc-liter-size')?.value || '';
+          const chosenLiterVal = chosenLiterRaw && Number(chosenLiterRaw) > 0 ? Number(chosenLiterRaw) : null;
+          const baseVariantLabel = pkgSize !== 1 && pkgLabelText ? `${unitVal} — ${pkgLabelText}` : `${unitVal} — Standard`;
+          const variantLabel = chosenLiterVal ? `${unitVal} — ${chosenLiterVal} L (${pkgSize !== 1 && pkgLabelText ? pkgLabelText : 'Standard'})` : baseVariantLabel;
           const buyTotal = Number(card.querySelector('.prc-buy-total').value);
           let transport = 0;
           let loading = 0;

@@ -9,19 +9,48 @@ let cart = []; // [{ product_id, name, unit_price, max_stock, unit, quantity }]
 let isSubmittingSale = false;
 
 function getProductPackageOptions(product) {
-  const isWater = /water/i.test(product.name || '');
-  if (isWater) {
-    return [
-      { label: `Unit (1 ${product.unit || 'bottle'})`, size: 1 },
-      ...PACKAGE_OPTIONS.Water,
-    ];
+  const text = `${product.category || ''} ${product.name || ''} ${product.unit || ''} ${product.variant_label || ''}`.toLowerCase();
+  const isLiquid = /\b(liquid|oil|drink|beverage|water|juice|milk|soda|litre|liter|l)\b/.test(text);
+  const isSolid = /\b(sugar|flour|rice|pasta|grain|teff|salt|spice|solid|food|bean|lentil|snack|soap|detergent|kg|kilo|kilogram|quintal|sack|bag)\b/.test(text);
+
+  const opts = [];
+  if (product.variant_id && product.variant_label) {
+    opts.push({ label: product.variant_label, size: 1 });
+  } else {
+    opts.push({ label: `Standard (1 ${product.unit || 'pcs'})`, size: 1 });
   }
-  const byUnit = PACKAGE_OPTIONS[product.unit] || [];
+
+  if (isLiquid) {
+    opts.push(
+      { label: '0.5 Liter (0.5 L)', size: 0.5 },
+      { label: '1 Liter (1 L)', size: 1 },
+      { label: '2 Liters (2 L)', size: 2 },
+      { label: '3 Liters (3 L)', size: 3 },
+      { label: '5 Liters (5 L)', size: 5 }
+    );
+    return opts;
+  }
+
+  if (isSolid) {
+    opts.push(
+      { label: '0.25 kg', size: 0.25 },
+      { label: '0.5 kg', size: 0.5 },
+      { label: '1 kg', size: 1 },
+      { label: '2 kg', size: 2 },
+      { label: '5 kg', size: 5 },
+      { label: '10 kg', size: 10 },
+      { label: '25 kg', size: 25 },
+      { label: '50 kg', size: 50 }
+    );
+    return opts;
+  }
+
+  const byUnit = (PACKAGE_OPTIONS[product.unit] || []).filter((o) => !/dozen/i.test(o.label));
   if (byUnit.length) {
-    return [{ label: `Standard (1 ${product.unit})`, size: 1 }, ...byUnit];
+    return [...opts, ...byUnit];
   }
   return [
-    { label: `Standard (1 ${product.unit || 'pcs'})`, size: 1 },
+    ...opts,
     { label: 'Carton (6 units)', size: 6 },
     { label: 'Carton (12 units)', size: 12 },
     { label: 'Carton (24 units)', size: 24 },
@@ -631,6 +660,7 @@ export async function renderPOS(ctx) {
         selling_price: v.selling_price,
         stock_quantity: v.stock_quantity,
         unit: v.package_type || 'units',
+        category: v.category || '',
         is_low_stock: v.is_low_stock,
         is_out_of_stock: v.is_out_of_stock,
       }))
@@ -646,6 +676,7 @@ export async function renderPOS(ctx) {
         selling_price: p.selling_price,
         stock_quantity: p.stock_quantity,
         unit: p.unit || 'pcs',
+        category: p.category || '',
         is_low_stock: p.is_low_stock,
         is_out_of_stock: Number(p.stock_quantity) <= 0,
       }));
@@ -683,6 +714,45 @@ export async function renderPOS(ctx) {
     </div>
   `;
 
+  function openVariantPickerModal(group) {
+    const itemsHtml = group.items
+      .map((v) => {
+        const qty = Number(v.stock_quantity);
+        const isOut = qty <= 0;
+        const isLow = !isOut && v.is_low_stock;
+        return `
+          <button type="button" class="product-tile" data-pick-key="${escapeHtml(v.tile_key)}" ${isOut ? 'disabled' : ''} style="width:100%;text-align:left;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px">
+            <div>
+              <div class="font-semibold">${escapeHtml(v.variant_label || 'Standard')}</div>
+              <div class="text-sm ${isOut ? 'text-error' : isLow ? 'text-warning' : 'text-muted'}">${isOut ? 'Out of stock' : `Stock: ${qty} ${escapeHtml(v.unit)}`}</div>
+            </div>
+            <div class="mono font-bold" style="color:var(--success);font-size:15px">${formatETB(v.selling_price)}</div>
+          </button>`;
+      })
+      .join('');
+
+    openModal({
+      title: `Select Option — ${group.name}`,
+      size: 'modal-md',
+      bodyHtml: `
+        <p class="text-sm text-muted mb-3">Choose the exact size/liter to sell. Only that option&apos;s stock will decrease.</p>
+        <div style="display:grid;gap:10px">${itemsHtml}</div>
+      `,
+      footerHtml: `<button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>`,
+      onMount(overlay, close) {
+        overlay.querySelectorAll('[data-pick-key]').forEach((btn) => {
+          const picked = group.items.find((x) => x.tile_key === btn.dataset.pickKey);
+          btn.addEventListener('click', () => {
+            if (!picked) return;
+            addToCart(picked);
+            showToast(`Added ${picked.name}${picked.variant_label ? ` (${picked.variant_label})` : ''}`);
+            close();
+          });
+        });
+      },
+    });
+  }
+
   function paintTiles(query = '') {
     const q = query.trim().toLowerCase();
     const filtered = q
@@ -701,27 +771,64 @@ export async function renderPOS(ctx) {
       return;
     }
 
-    tilesEl.innerHTML = filtered
-      .map((p) => {
-        const qty = Number(p.stock_quantity);
-        const isOut = qty <= 0;
-        const isLow = !isOut && p.is_low_stock;
+    // Group variants under their single product name (e.g. "sheger" shown ONCE even across categories)
+    const groupsMap = new Map();
+    for (const item of filtered) {
+      const gKey = String(item.name || '').trim().toLowerCase() || String(item.product_id || item.id);
+      if (!groupsMap.has(gKey)) {
+        groupsMap.set(gKey, { key: gKey, product_id: item.product_id || item.id, name: item.name, items: [] });
+      }
+      groupsMap.get(gKey).items.push(item);
+    }
+    const groups = Array.from(groupsMap.values());
+
+    tilesEl.innerHTML = groups
+      .map((g) => {
+        if (g.items.length === 1) {
+          const p = g.items[0];
+          const qty = Number(p.stock_quantity);
+          const isOut = qty <= 0;
+          const isLow = !isOut && p.is_low_stock;
+          return `
+          <button type="button" class="product-tile" data-add-group="${escapeHtml(g.key)}" ${isOut ? 'disabled' : ''}>
+            <div class="product-tile-name">${escapeHtml(p.name)}</div>
+            ${p.variant_label ? `<div class="text-sm text-muted" style="margin:2px 0">${escapeHtml(p.variant_label)}</div>` : ''}
+            <div class="product-tile-meta">
+              <span class="product-tile-price">${formatETB(p.selling_price)}</span>
+              <span class="product-tile-stock ${isOut ? 'out' : isLow ? 'low' : ''}">${isOut ? 'Out of stock' : `Stock: ${qty} ${escapeHtml(p.unit)}`}</span>
+            </div>
+          </button>`;
+        }
+
+        const totalAvailableOptions = g.items.filter((x) => Number(x.stock_quantity) > 0).length;
+        const allOut = totalAvailableOptions === 0;
+        const prices = g.items.map((x) => Number(x.selling_price || 0));
+        const minPrice = Math.min(...prices);
+        const maxPrice = Math.max(...prices);
+        const priceLabel = minPrice === maxPrice ? formatETB(minPrice) : `${formatETB(minPrice)} – ${formatETB(maxPrice)}`;
+        const anyLow = g.items.some((x) => Number(x.stock_quantity) > 0 && x.is_low_stock);
         return `
-        <button type="button" class="product-tile" data-add-key="${escapeHtml(p.tile_key)}" ${isOut ? 'disabled' : ''}>
-          <div class="product-tile-name">${escapeHtml(p.name)}</div>
-          ${p.variant_label ? `<div class="text-sm text-muted" style="margin:2px 0">${escapeHtml(p.variant_label)}</div>` : ''}
-          ${p.barcode ? `<div class="mono text-xs text-muted">${escapeHtml(p.barcode)}</div>` : ''}
+        <button type="button" class="product-tile" data-add-group="${escapeHtml(g.key)}" ${allOut ? 'disabled' : ''}>
+          <div class="product-tile-name">${escapeHtml(g.name)}</div>
+          <div class="text-sm text-muted" style="margin:2px 0">${g.items.length} options &bull; Click to choose</div>
           <div class="product-tile-meta">
-            <span class="product-tile-price">${formatETB(p.selling_price)}</span>
-            <span class="product-tile-stock ${isOut ? 'out' : isLow ? 'low' : ''}">${isOut ? 'Out of stock' : `Stock: ${qty} ${escapeHtml(p.unit)}`}</span>
+            <span class="product-tile-price">${priceLabel}</span>
+            <span class="product-tile-stock ${allOut ? 'out' : anyLow ? 'low' : ''}">${allOut ? 'Out of stock' : `${totalAvailableOptions} in stock`}</span>
           </div>
         </button>`;
       })
       .join('');
 
-    tilesEl.querySelectorAll('[data-add-key]').forEach((btn) => {
-      const item = sellableItems.find((x) => x.tile_key === btn.dataset.addKey);
-      btn.addEventListener('click', () => addToCart(item));
+    tilesEl.querySelectorAll('[data-add-group]').forEach((btn) => {
+      const group = groupsMap.get(btn.dataset.addGroup);
+      if (!group) return;
+      btn.addEventListener('click', () => {
+        if (group.items.length === 1) {
+          addToCart(group.items[0]);
+        } else {
+          openVariantPickerModal(group);
+        }
+      });
     });
   }
 

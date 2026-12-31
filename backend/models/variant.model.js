@@ -12,14 +12,22 @@ function enrichVariant(row) {
     starting_stock: row.starting_stock,
     sold_since_restock: row.sold_since_restock,
   });
+  const sizeVal = Number(row.package_size_value || 1);
+  const sizeUnit = String(row.package_size_unit || '').trim();
+  const isLiter = /^(l|liter|litre|liters|litres)$/i.test(sizeUnit);
+  let displayLabel = String(row.package_label || '').trim();
+  if (isLiter && sizeVal > 0 && !new RegExp(`\\b${sizeVal}\\s*(l|liter|litre)\\b`, 'i').test(displayLabel)) {
+    displayLabel = displayLabel ? `${displayLabel} — ${sizeVal} L` : `${row.package_type || 'Package'} — ${sizeVal} L`;
+  }
   return {
     ...row,
+    package_label: displayLabel,
     stock_quantity: stockQty,
     purchase_price: purchasePrice,
     selling_price: sellingPrice,
     stock_value: roundMoney(stockQty * purchasePrice),
     retail_value: roundMoney(stockQty * sellingPrice),
-    package_size_value: Number(row.package_size_value || 1),
+    package_size_value: sizeVal,
     units_per_package: Number(row.units_per_package || 1),
     is_active: Boolean(row.is_active),
     ...metrics,
