@@ -210,6 +210,13 @@ function openPaymentModal(ctx) {
   const total = cartTotal();
   let mode = 'CASH';
   let singleBorrowCustomerName = '';
+  let splitCredit = {
+    buyer_fan: '',
+    buyer_name: '',
+    buyer_phone: '',
+    buyer_address: '',
+    due_date: '',
+  };
   let allocations = [
     { method: 'CASH', amount: total, borrow_id: '', verified_customer: '', reference_code: '' },
   ];
@@ -331,6 +338,7 @@ function openPaymentModal(ctx) {
           return;
         }
 
+        const hasSplitCredit = allocations.some((a) => a.method === 'BORROW');
         fieldsEl.innerHTML = `
           <div id="alloc-list">
             ${allocations
@@ -352,12 +360,8 @@ function openPaymentModal(ctx) {
                 <div>
                   ${
                     a.method === 'BORROW'
-                      ? `<label class="form-label">Credit ID *</label>
-                         <div class="flex gap-1">
-                           <input class="form-control mono alloc-borrow-id" value="${escapeHtml(a.borrow_id || '')}" placeholder="BRW-..." />
-                           <button type="button" class="btn btn-secondary btn-sm alloc-verify-btn">Check</button>
-                         </div>
-                         <div class="text-sm alloc-cust-label">${a.verified_customer ? `<span class="text-success">✓ ${escapeHtml(a.verified_customer)}</span>` : ''}</div>`
+                      ? `<label class="form-label">Credit Buyer</label>
+                         <div class="text-sm text-muted" style="padding:8px 0">Use the FAN credit form below &darr;</div>`
                       : `<label class="form-label">Reference</label><input class="form-control alloc-ref" value="${escapeHtml(a.reference_code || '')}" placeholder="Optional" />`
                   }
                 </div>
@@ -370,6 +374,37 @@ function openPaymentModal(ctx) {
             <button type="button" class="btn btn-secondary btn-sm" id="add-alloc-btn">+ Add Split Row</button>
             <span id="alloc-sum" class="mono text-sm"></span>
           </div>
+          ${
+            hasSplitCredit
+              ? `<div class="mt-4" style="border-top:1px solid var(--border);padding-top:14px">
+                  <div class="form-group">
+                    <label class="form-label">FAN / Credit Number (National ID — 16 digits) *</label>
+                    <input id="split-buyer-fan" class="form-control mono" inputmode="numeric" maxlength="16" required placeholder="Enter 16-digit FAN to auto-fill returning buyer..." value="${escapeHtml(splitCredit.buyer_fan)}" />
+                    <div id="split-fan-status" class="text-sm mt-1"></div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-group">
+                      <label class="form-label">Buyer Name *</label>
+                      <input id="split-buyer-name" class="form-control" required placeholder="Full name" value="${escapeHtml(splitCredit.buyer_name || custNameInput.value.trim())}" />
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Phone Number *</label>
+                      <input id="split-buyer-phone" type="tel" class="form-control mono" required placeholder="e.g. 0911223344" value="${escapeHtml(splitCredit.buyer_phone)}" />
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-group">
+                      <label class="form-label">Buyer Address *</label>
+                      <input id="split-buyer-address" class="form-control" required placeholder="e.g. Bole, Addis Ababa" value="${escapeHtml(splitCredit.buyer_address)}" />
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Due Date (optional)</label>
+                      <input id="split-due" type="date" class="form-control" value="${escapeHtml(splitCredit.due_date)}" />
+                    </div>
+                  </div>
+                </div>`
+              : ''
+          }
         `;
 
         function updateSum() {
@@ -391,24 +426,6 @@ function openPaymentModal(ctx) {
             allocations[idx].amount = Number(e.target.value || 0);
             updateSum();
           });
-          row.querySelector('.alloc-borrow-id')?.addEventListener('input', (e) => {
-            allocations[idx].borrow_id = e.target.value.trim().toUpperCase();
-            allocations[idx].verified_customer = '';
-          });
-          row.querySelector('.alloc-verify-btn')?.addEventListener('click', async () => {
-            const code = allocations[idx].borrow_id;
-            const lbl = row.querySelector('.alloc-cust-label');
-            if (!code) return showToast('Enter a Borrow ID', 'warning');
-            try {
-              const res = await api.validateBorrowId(code);
-              allocations[idx].verified_customer = res.data.customer_name;
-              if (!custNameInput.value.trim()) custNameInput.value = res.data.customer_name;
-              lbl.innerHTML = `<span class="text-success">✓ ${escapeHtml(res.data.customer_name)}</span>`;
-            } catch (err) {
-              allocations[idx].verified_customer = '';
-              lbl.innerHTML = `<span class="text-error">${escapeHtml(err.message)}</span>`;
-            }
-          });
           row.querySelector('.alloc-ref')?.addEventListener('input', (e) => {
             allocations[idx].reference_code = e.target.value;
           });
@@ -421,6 +438,60 @@ function openPaymentModal(ctx) {
             renderFields();
           });
         });
+
+        if (hasSplitCredit) {
+          const sFan = fieldsEl.querySelector('#split-buyer-fan');
+          const sStatus = fieldsEl.querySelector('#split-fan-status');
+          const sName = fieldsEl.querySelector('#split-buyer-name');
+          const sPhone = fieldsEl.querySelector('#split-buyer-phone');
+          const sAddr = fieldsEl.querySelector('#split-buyer-address');
+          const sDue = fieldsEl.querySelector('#split-due');
+          if (sName?.value && !splitCredit.buyer_name) splitCredit.buyer_name = sName.value;
+          sName?.addEventListener('input', () => { splitCredit.buyer_name = sName.value; });
+          sPhone?.addEventListener('input', () => { splitCredit.buyer_phone = sPhone.value; });
+          sAddr?.addEventListener('input', () => { splitCredit.buyer_address = sAddr.value; });
+          sDue?.addEventListener('input', () => { splitCredit.due_date = sDue.value; });
+          let lastSplitFan = '';
+          sFan?.addEventListener('input', async () => {
+            const clean = sFan.value.replace(/\D/g, '').slice(0, 16);
+            sFan.value = clean;
+            splitCredit.buyer_fan = clean;
+            if (clean.length < 16) {
+              lastSplitFan = '';
+              if (sStatus) sStatus.textContent = clean.length ? `${clean.length} / 16 digits` : '';
+              return;
+            }
+            if (clean === lastSplitFan) return;
+            lastSplitFan = clean;
+            if (sStatus) sStatus.innerHTML = `<span class="text-muted">Checking FAN credit history...</span>`;
+            try {
+              const res = await api.lookupCreditByFan(clean);
+              const d = res.data || {};
+              if (d.found) {
+                if (d.buyer_name && sName) {
+                  sName.value = d.buyer_name;
+                  splitCredit.buyer_name = d.buyer_name;
+                  if (!custNameInput.value.trim()) custNameInput.value = d.buyer_name;
+                }
+                if (d.buyer_phone && sPhone) {
+                  sPhone.value = d.buyer_phone;
+                  splitCredit.buyer_phone = d.buyer_phone;
+                }
+                if (d.buyer_address && sAddr) {
+                  sAddr.value = d.buyer_address;
+                  splitCredit.buyer_address = d.buyer_address;
+                }
+                if (sStatus) {
+                  sStatus.innerHTML = `<span class="text-success font-semibold">✓ Returning credit buyer (${d.total_purchases} past purchase${d.total_purchases === 1 ? '' : 's'}) &bull; Previous balance owed: ${formatETB(d.total_owed)}</span>`;
+                }
+              } else if (sStatus) {
+                sStatus.innerHTML = `<span class="text-muted">New credit buyer — enter Name, Phone, and Address below.</span>`;
+              }
+            } catch {
+              if (sStatus) sStatus.textContent = '';
+            }
+          });
+        }
 
         fieldsEl.querySelector('#add-alloc-btn').addEventListener('click', () => {
           allocations.push({ method: 'CASH', amount: 0, borrow_id: '', verified_customer: '', reference_code: '' });
@@ -484,15 +555,29 @@ function openPaymentModal(ctx) {
           if (allocSum !== total) {
             return showToast(`Payment allocations (${formatETB(allocSum)}) must equal sale total (${formatETB(total)})`, 'warning');
           }
-          for (const a of allocations) {
-            if (a.method === 'BORROW' && !a.borrow_id) {
-              return showToast('Please enter an Owner-issued Credit ID for every CREDIT allocation', 'warning');
+          const hasCredit = allocations.some((a) => a.method === 'BORROW');
+          if (hasCredit) {
+            const bName = overlay.querySelector('#split-buyer-name')?.value.trim();
+            const bPhone = overlay.querySelector('#split-buyer-phone')?.value.trim();
+            const bAddress = overlay.querySelector('#split-buyer-address')?.value.trim();
+            const bFan = (overlay.querySelector('#split-buyer-fan')?.value || '').replace(/\D/g, '');
+            if (!bName || !bPhone || !bAddress || !bFan) {
+              return showToast('Buyer Name, Phone Number, Address, and FAN are all required for credit', 'warning');
             }
+            if (!/^\d{16}$/.test(bFan)) {
+              return showToast('FAN (National ID) must be exactly 16 digits', 'warning');
+            }
+            payload.buyer_name = bName;
+            payload.buyer_phone = bPhone;
+            payload.buyer_address = bAddress;
+            payload.buyer_fan = bFan;
+            payload.customer_name = bName;
+            payload.due_date = overlay.querySelector('#split-due')?.value || null;
           }
           payload.allocations = allocations.map((a) => ({
             method: a.method,
             amount: Number(a.amount),
-            borrow_id: a.method === 'BORROW' ? a.borrow_id : null,
+            borrow_id: null,
             reference_code: a.reference_code || null,
           }));
         }

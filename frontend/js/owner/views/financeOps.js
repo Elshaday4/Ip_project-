@@ -143,7 +143,7 @@ export async function renderRequests(state = { page: 1 }) {
                         r.status === 'PENDING'
                           ? `<button type="button" class="btn btn-primary btn-sm" data-req-status="APPROVED" data-req-id="${r.id}">Approve</button>
                              <button type="button" class="btn btn-danger btn-sm" data-req-status="REJECTED" data-req-id="${r.id}">Reject</button>`
-                          : `<span class="text-sm text-muted">${escapeHtml(r.handled_by_name || 'â€”')}</span>`
+                          : `<span class="text-sm text-muted">${escapeHtml(r.handled_by_name || '—')}</span>`
                       }
                     </td>
                   </tr>`
@@ -392,8 +392,8 @@ export async function renderAuditLogs(state = { page: 1 }) {
                     <td class="mono text-sm">${formatDateTime(l.created_at)}</td>
                     <td>${escapeHtml(l.user_name || l.user_username || 'System')}</td>
                     <td><span class="badge badge-neutral mono">${escapeHtml(l.action)}</span></td>
-                    <td class="text-sm">${escapeHtml(l.entity_type)} #${escapeHtml(l.entity_id || 'â€”')}</td>
-                    <td class="mono text-sm text-muted">${escapeHtml(l.metadata ? JSON.stringify(l.metadata) : 'â€”')}</td>
+                    <td class="text-sm">${escapeHtml(l.entity_type)} #${escapeHtml(l.entity_id || '—')}</td>
+                    <td class="mono text-sm text-muted">${escapeHtml(l.metadata ? JSON.stringify(l.metadata) : '—')}</td>
                   </tr>`
                     )
                     .join('')
@@ -462,7 +462,7 @@ export async function renderDailyClosings(state = { page: 1, role: '' }) {
         .map(([k, v]) => `<tr><td>${escapeHtml(k.replace(/_/g, ' '))}</td><td class="mono text-right font-bold">${escapeHtml(v)}</td></tr>`)
         .join('');
       openModal({
-        title: `Closing Report â€” ${rec.closing_code}`,
+        title: `Closing Report — ${rec.closing_code}`,
         bodyHtml: `<p class="text-sm text-muted mb-3">${escapeHtml(rec.user_name)} (${escapeHtml(rec.role)}) &bull; Date: <strong>${formatDate(rec.closing_date)}</strong></p><table class="data-table"><tbody>${totals}</tbody></table>`,
         footerHtml: `<button type="button" class="btn btn-primary" data-modal-close>Close</button>`,
       });

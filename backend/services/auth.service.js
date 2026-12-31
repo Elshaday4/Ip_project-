@@ -249,3 +249,53 @@ export async function resetPasswordWithToken(payload, meta = {}) {
 
   return { reset: true, message: 'Password has been reset successfully. You can now log in with your new password.' };
 }
+
+/**
+ * Allows the Owner to update their own profile details (full_name, username, email, phone).
+ */
+export async function updateOwnProfile(userId, payload, meta = {}) {
+  const existing = await userModel.findById(userId);
+  if (!existing) throw notFound('User not found');
+
+  const updates = {};
+  if (payload.full_name !== undefined) {
+    const fn = String(payload.full_name || '').trim();
+    if (!fn) throw badRequest('Full name cannot be empty', null, 'INVALID_NAME');
+    updates.full_name = fn;
+  }
+  if (payload.username !== undefined) {
+    const un = String(payload.username || '').trim();
+    if (!un || un.length < 3 || !/[A-Za-z]/.test(un)) {
+      throw badRequest('Username must be at least 3 characters and include at least one letter', null, 'INVALID_USERNAME');
+    }
+    const dup = await query('SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND id <> ? LIMIT 1', [un, userId]);
+    if (dup.length) throw badRequest('Username is already taken', null, 'USERNAME_EXISTS');
+    updates.username = un;
+  }
+  if (payload.email !== undefined) {
+    const em = payload.email ? String(payload.email).trim().toLowerCase() : null;
+    if (em) {
+      const dup = await query('SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id <> ? LIMIT 1', [em, userId]);
+      if (dup.length) throw badRequest('Email is already registered to another account', null, 'EMAIL_EXISTS');
+    }
+    updates.email = em;
+  }
+  if (payload.phone !== undefined) {
+    updates.phone = payload.phone ? String(payload.phone).trim() : null;
+  }
+
+  if (!Object.keys(updates).length) {
+    return existing;
+  }
+
+  const updated = await userModel.update(userId, updates);
+  await recordAudit({
+    userId,
+    action: AUDIT_ACTIONS.USER_UPDATE || 'USER_UPDATE',
+    entityType: 'user',
+    entityId: userId,
+    metadata: { event: 'OWNER_PROFILE_UPDATED', fields: Object.keys(updates) },
+    ...meta,
+  });
+  return updated;
+}

@@ -49,7 +49,7 @@ export async function renderUsers(state = { page: 1, search: '', role: '' }) {
                     <td class="font-semibold">${escapeHtml(u.full_name)}</td>
                     <td class="mono">${escapeHtml(u.username)}</td>
                     <td><span class="badge badge-info">${escapeHtml(u.role)}</span></td>
-                    <td class="text-sm text-muted">${escapeHtml(u.phone || u.email || 'â€”')}</td>
+                    <td class="text-sm text-muted">${escapeHtml(u.phone || u.email || '—')}</td>
                     <td>${statusBadge(u.is_active ? 'ACTIVE' : 'INACTIVE')}</td>
                     <td class="text-right">
                       ${
@@ -127,7 +127,7 @@ export async function renderUsers(state = { page: 1, search: '', role: '' }) {
 function openUserModal(user, onSaved) {
   const isEdit = Boolean(user);
   openModal({
-    title: isEdit ? `Edit User â€” ${user.username}` : 'Create Staff Account',
+    title: isEdit ? `Edit User — ${user.username}` : 'Create Staff Account',
     bodyHtml: `
       <form id="user-form">
         <div class="form-group">
@@ -366,7 +366,7 @@ function openManageVariantsModal(product, onSaved) {
     const totalVal = variants.filter((v) => v.is_active).reduce((s, v) => s + Number(v.stock_value || 0), 0);
 
     openModal({
-      title: `Package Variants â€” ${product.name}`,
+      title: `Package Variants — ${product.name}`,
       size: 'modal-lg',
       bodyHtml: `
         <div class="flex justify-between items-center mb-3">
@@ -381,7 +381,7 @@ function openManageVariantsModal(product, onSaved) {
                 variants.length
                   ? variants.map((v) => `<tr>
                       <td class="font-semibold">${escapeHtml(v.package_label)}</td>
-                      <td class="mono text-sm">${escapeHtml(v.barcode || 'â€”')}</td>
+                      <td class="mono text-sm">${escapeHtml(v.barcode || '—')}</td>
                       <td class="text-right mono">${v.stock_quantity} ${escapeHtml(v.package_type)}</td>
                       <td class="text-right mono">${formatETB(v.purchase_price)}</td>
                       <td class="text-right mono">${formatETB(v.selling_price)}</td>
@@ -477,7 +477,7 @@ function openManageVariantsModal(product, onSaved) {
 function openProductModal(product, onSaved) {
   const isEdit = Boolean(product);
   openModal({
-    title: isEdit ? `Edit Product â€” ${product.sku}` : 'Add Product (ID Auto-Generated)',
+    title: isEdit ? `Edit Product — ${product.sku}` : 'Add Product (ID Auto-Generated)',
     bodyHtml: `
       <form id="prod-form">
         ${
@@ -578,7 +578,7 @@ export async function renderInventory(state = { page: 1, movementType: '' }) {
                     <td class="font-semibold">${escapeHtml(m.product_name)}</td>
                     <td class="text-right mono tabular">${m.quantity}</td>
                     <td class="mono text-sm">${m.quantity_before} &rarr; ${m.quantity_after}</td>
-                    <td class="text-sm text-muted">${escapeHtml(m.supplier_name || m.reason || 'â€”')}</td>
+                    <td class="text-sm text-muted">${escapeHtml(m.supplier_name || m.reason || '—')}</td>
                     <td class="text-sm">${escapeHtml(m.performed_by_name)}</td>
                   </tr>`
                     )

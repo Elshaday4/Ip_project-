@@ -38,9 +38,9 @@ export async function renderCustomers(state = { page: 1, search: '' }) {
                       (c) => `
                   <tr>
                     <td class="font-semibold">${escapeHtml(c.full_name)}</td>
-                    <td class="mono">${escapeHtml(c.phone || 'â€”')}</td>
-                    <td>${escapeHtml(c.email || 'â€”')}</td>
-                    <td class="text-sm text-muted">${escapeHtml(c.address || 'â€”')}</td>
+                    <td class="mono">${escapeHtml(c.phone || '—')}</td>
+                    <td>${escapeHtml(c.email || '—')}</td>
+                    <td class="text-sm text-muted">${escapeHtml(c.address || '—')}</td>
                     <td class="text-right">
                       <button type="button" class="btn btn-secondary btn-sm" data-edit-cust="${c.id}">Edit</button>
                     </td>
@@ -68,7 +68,7 @@ export async function renderCustomers(state = { page: 1, search: '' }) {
 function openCustomerModal(customer, onSaved) {
   const isEdit = Boolean(customer);
   openModal({
-    title: isEdit ? `Edit Customer â€” ${customer.full_name}` : 'Add Customer',
+    title: isEdit ? `Edit Customer — ${customer.full_name}` : 'Add Customer',
     bodyHtml: `
       <form id="cust-form">
         <div class="form-group"><label class="form-label">Full Name *</label><input name="full_name" class="form-control" required value="${escapeHtml(customer?.full_name || '')}" /></div>
@@ -140,7 +140,7 @@ export async function renderSales(state = { page: 1, search: '', status: '' }) {
                   <tr style="${isFirstInSale ? 'border-top:2px solid var(--border-strong)' : ''}">
                     <td class="mono font-semibold">${escapeHtml(i.receipt_number)}</td>
                     <td class="font-semibold">${escapeHtml(i.product_name)}</td>
-                    <td class="mono text-sm">${escapeHtml(i.product_sku || 'â€”')}</td>
+                    <td class="mono text-sm">${escapeHtml(i.product_sku || '—')}</td>
                     <td class="text-right mono">${i.quantity}</td>
                     <td class="text-right mono">${formatETB(i.unit_price)}</td>
                     <td class="text-right mono font-bold">${formatETB(i.subtotal)}</td>
@@ -180,11 +180,11 @@ async function openSaleDetailsModal(id) {
     .map((i) => `<tr><td>${escapeHtml(i.product_name)}</td><td class="mono text-right">${i.quantity}</td><td class="mono text-right">${formatETB(i.unit_price)}</td><td class="mono text-right">${formatETB(i.subtotal)}</td></tr>`)
     .join('');
   const allocsHtml = (s.payment?.allocations || [])
-    .map((a) => `<tr><td>${statusBadge(a.method)}</td><td>${escapeHtml(a.customer_name || a.reference_code || 'â€”')}</td><td class="mono text-right">${formatETB(a.amount)}</td><td>${statusBadge(a.status)}</td></tr>`)
+    .map((a) => `<tr><td>${statusBadge(a.method)}</td><td>${escapeHtml(a.customer_name || a.reference_code || '—')}</td><td class="mono text-right">${formatETB(a.amount)}</td><td>${statusBadge(a.status)}</td></tr>`)
     .join('');
 
   openModal({
-    title: `Sale Receipt â€” ${s.receipt_number}`,
+    title: `Sale Receipt — ${s.receipt_number}`,
     size: 'modal-lg',
     bodyHtml: `
       <div class="flex justify-between flex-wrap gap-2 mb-4">
@@ -302,7 +302,7 @@ export async function renderDebts(state = { page: 1, status: '' }) {
 
 function openRepaymentModal(debt, onSaved) {
   openModal({
-    title: `Record Repayment â€” ${debt.borrow_id}`,
+    title: `Record Repayment — ${debt.borrow_id}`,
     bodyHtml: `
       <p class="text-sm text-muted mb-4">Customer: <strong>${escapeHtml(debt.customer_name)}</strong> &bull; Outstanding: <strong class="mono">${formatETB(debt.outstanding_balance)}</strong></p>
       <form id="repay-form">
@@ -415,7 +415,7 @@ export async function renderBorrowIds(state = { page: 1, search: '', status: '' 
                     <td class="text-right mono text-warning font-bold">${formatETB(r.amount_owed)}</td>
                     <td>${statusBadge(r.status)}</td>
                     <td class="mono text-sm">${formatDate(r.created_at)}</td>
-                    <td class="text-sm">${escapeHtml(r.recorded_by_name || 'â€”')}</td>
+                    <td class="text-sm">${escapeHtml(r.recorded_by_name || '—')}</td>
                   </tr>`).join('')
                 : `<tr><td colspan="10" class="empty-state">No credit purchases recorded by the Cashier yet.</td></tr>`
             }

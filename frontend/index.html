@@ -1,538 +1,918 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SuqFlow (ሱቅፍሎው) — Manage Your Shop. Control Your Business.</title>
-  <link rel="icon" type="image/png" href="/assets/images/logo/suqflow-favicon.png?v=5" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Noto+Sans+Ethiopic:wght@400;600;700&family=Radio+Canada+Big:wght@400;500;600;700&family=Red+Hat+Text:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/base/styles.css" />
-  <link rel="stylesheet" href="/css/components/components.css" />
-  <link rel="stylesheet" href="/css/pages/home.css" />
-</head>
-<body class="landing-page" id="top">
-
-  <!-- Sticky Modern SaaS Navbar -->
-  <header class="site-header" id="site-header">
-    <div class="site-container header-inner">
-      <a href="#top" class="header-brand" aria-label="SuqFlow Home">
-        <img src="/assets/images/logo/suqflow-logo.png" alt="SuqFlow Logo" />
-        <span class="header-am ethiopic">ሱቅፍሎው</span>
-      </a>
-
-      <nav class="header-nav" aria-label="Main navigation">
-        <a href="#top" class="header-link active">Home</a>
-        <a href="#features" class="header-link">Features</a>
-        <a href="#how-it-works" class="header-link">How It Works</a>
-        <a href="#about" class="header-link">About</a>
-      </nav>
-
-      <div class="header-actions">
-        <button type="button" class="btn btn-icon" data-theme-toggle aria-label="Toggle dark or light theme">
-          <span class="material-symbols-outlined">dark_mode</span>
-        </button>
-        <a href="/login.html" class="btn-cta-nav">
-          Login
-          <span class="material-symbols-outlined" style="font-size:18px">arrow_forward</span>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SuqFlow (ሱቅፍሎው) — Manage Your Shop. Control Your Business.</title>
+    <link
+      rel="icon"
+      type="image/png"
+      href="/assets/images/logo/suqflow-favicon.png?v=5"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Noto+Sans+Ethiopic:wght@400;600;700&family=Radio+Canada+Big:wght@400;500;600;700&family=Red+Hat+Text:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/base/styles.css" />
+    <link rel="stylesheet" href="/css/components/components.css" />
+    <link rel="stylesheet" href="/css/pages/home.css" />
+  </head>
+  <body class="landing-page" id="top">
+    <!-- Sticky Modern SaaS Navbar -->
+    <header class="site-header" id="site-header">
+      <div class="site-container header-inner">
+        <a href="#top" class="header-brand" aria-label="SuqFlow Home">
+          <img src="/assets/images/logo/suqflow-logo.png" alt="SuqFlow Logo" />
+          <span class="header-am ethiopic">ሱቅፍሎው</span>
         </a>
-        <button type="button" class="mobile-nav-toggle" id="mobile-nav-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav-drawer">
-          <span class="material-symbols-outlined">menu</span>
-        </button>
-      </div>
-    </div>
 
-    <!-- Mobile Navigation Drawer -->
-    <div class="mobile-nav-drawer" id="mobile-nav-drawer" hidden>
-      <a href="#top" class="mobile-nav-link">Home</a>
-      <a href="#features" class="mobile-nav-link">Features</a>
-      <a href="#how-it-works" class="mobile-nav-link">How It Works</a>
-      <a href="#about" class="mobile-nav-link">About</a>
-      <a href="/login.html" class="btn btn-primary w-full mt-2">
-        Login to Workspace
-        <span class="material-symbols-outlined" style="font-size:18px">arrow_forward</span>
-      </a>
-    </div>
-  </header>
+        <nav class="header-nav" aria-label="Main navigation">
+          <a href="#top" class="header-link active">Home</a>
+          <a href="#features" class="header-link">Features</a>
+          <a href="#how-it-works" class="header-link">How It Works</a>
+          <a href="#about" class="header-link">About</a>
+        </nav>
 
-  <main>
-    <!-- Hero Section -->
-    <section class="hero-section">
-      <div class="hero-grid-bg" aria-hidden="true"></div>
-      <div class="site-container hero-inner">
-        <div class="hero-copy-col">
-          <div class="hero-eyebrow">
-            <span class="hero-dot"></span>
-            Built for Ethiopian Small Businesses &bull; ETB
-          </div>
-
-          <h1 class="hero-title">
-            Manage Your Shop.<br />
-            <span class="hero-title-accent">Control Your Business.</span>
-          </h1>
-
-          <p class="hero-subtitle">
-            SuqFlow brings sales, inventory, procurement, customer borrowing, and financial reports together in one powerful platform designed for local businesses.
-          </p>
-
-          <div class="hero-cta-row">
-            <a href="/login.html" class="btn-hero-primary">
-              Get Started
-              <span class="material-symbols-outlined" style="font-size:19px">arrow_forward</span>
-            </a>
-            <a href="#features" class="btn-hero-secondary">
-              <span class="material-symbols-outlined" style="font-size:19px">grid_view</span>
-              Explore Features
-            </a>
-          </div>
-
-          <div class="hero-trust-row">
-            <span class="trust-pill"><span class="material-symbols-outlined">verified_user</span> 3 Role Dashboards</span>
-            <span class="trust-pill"><span class="material-symbols-outlined">payments</span> Cash, Bank &amp; Credit</span>
-            <span class="trust-pill"><span class="material-symbols-outlined">lock</span> Secure JWT Login</span>
-          </div>
-        </div>
-
-        <!-- Interactive SuqFlow Dashboard Preview -->
-        <div class="hero-preview-col">
-          <div class="preview-window" aria-label="SuqFlow interface preview">
-            <div class="preview-window-bar">
-              <div class="preview-dots">
-                <span class="pdot red"></span>
-                <span class="pdot orange"></span>
-                <span class="pdot green"></span>
-              </div>
-              <div class="preview-tabs" role="tablist" aria-label="Preview role dashboard">
-                <button type="button" class="preview-tab active" role="tab" aria-selected="true" data-preview="owner">Owner</button>
-                <button type="button" class="preview-tab" role="tab" aria-selected="false" data-preview="cashier">Cashier</button>
-                <button type="button" class="preview-tab" role="tab" aria-selected="false" data-preview="stock">Stock Manager</button>
-              </div>
-              <span class="preview-badge">Preview</span>
-            </div>
-
-            <!-- Owner Preview Pane -->
-            <div class="preview-body" data-preview-pane="owner">
-              <div class="preview-kpi-grid">
-                <div class="preview-kpi">
-                  <span class="pk-label">Monthly Sales</span>
-                  <strong class="pk-val mono">ETB Reports</strong>
-                  <span class="pk-tag success">Live tracking</span>
-                </div>
-                <div class="preview-kpi">
-                  <span class="pk-label">Tax Reserve</span>
-                  <strong class="pk-val mono">Annual &divide; 12</strong>
-                  <span class="pk-tag warn">Saved separately</span>
-                </div>
-                <div class="preview-kpi">
-                  <span class="pk-label">Credit IDs</span>
-                  <strong class="pk-val mono">BRW-••••</strong>
-                  <span class="pk-tag neutral">Owner issued</span>
-                </div>
-              </div>
-              <div class="preview-chart-card">
-                <div class="preview-chart-head">
-                  <span>Revenue vs Operating Expenses</span>
-                  <span class="mono text-sm">ETB</span>
-                </div>
-                <div class="preview-bars" aria-hidden="true">
-                  <div class="pbar-col"><span class="pbar rev" style="height:58%"></span><span class="pbar exp" style="height:26%"></span><small>Mon</small></div>
-                  <div class="pbar-col"><span class="pbar rev" style="height:74%"></span><span class="pbar exp" style="height:31%"></span><small>Tue</small></div>
-                  <div class="pbar-col"><span class="pbar rev" style="height:64%"></span><span class="pbar exp" style="height:24%"></span><small>Wed</small></div>
-                  <div class="pbar-col"><span class="pbar rev" style="height:88%"></span><span class="pbar exp" style="height:34%"></span><small>Thu</small></div>
-                  <div class="pbar-col"><span class="pbar rev" style="height:96%"></span><span class="pbar exp" style="height:29%"></span><small>Fri</small></div>
-                  <div class="pbar-col"><span class="pbar rev" style="height:79%"></span><span class="pbar exp" style="height:22%"></span><small>Sat</small></div>
-                </div>
-              </div>
-              <div class="preview-list">
-                <div class="preview-row"><span>Buy Stock Request</span><span class="badge badge-warning">Company Name</span></div>
-                <div class="preview-row"><span>Available Items List</span><span class="badge badge-success">Auto PRD ID</span></div>
-                <div class="preview-row"><span>Daily Staff Closings</span><span class="badge badge-info">CSV Report</span></div>
-              </div>
-            </div>
-
-            <!-- Cashier Preview Pane -->
-            <div class="preview-body hidden" data-preview-pane="cashier">
-              <div class="preview-kpi-grid">
-                <div class="preview-kpi">
-                  <span class="pk-label">Multi-Item Cart</span>
-                  <strong class="pk-val mono">− 1 +</strong>
-                  <span class="pk-tag success">Stock checked</span>
-                </div>
-                <div class="preview-kpi">
-                  <span class="pk-label">Split Payment</span>
-                  <strong class="pk-val mono">4 Modes</strong>
-                  <span class="pk-tag warn">Cash/Bank/Borrow</span>
-                </div>
-                <div class="preview-kpi">
-                  <span class="pk-label">Receipts</span>
-                  <strong class="pk-val mono">Per Item</strong>
-                  <span class="pk-tag neutral">Grouped Tx</span>
-                </div>
-              </div>
-              <div class="preview-list">
-                <div class="preview-row"><span>Search by Name, ID, or Barcode</span><span class="badge badge-success">Instant</span></div>
-                <div class="preview-row"><span>Cash + Bank + Borrow Split</span><span class="badge badge-info">Verified</span></div>
-                <div class="preview-row"><span>Credit Limit Validation</span><span class="badge badge-warning">BRW ID Check</span></div>
-                <div class="preview-row"><span>Sold Order Sent to Stock Manager</span><span class="badge badge-success">Auto Linked</span></div>
-                <div class="preview-row"><span>Cancel Own Sale (With Reason)</span><span class="badge badge-danger">Restores Stock</span></div>
-              </div>
-            </div>
-
-            <!-- Stock Manager Preview Pane -->
-            <div class="preview-body hidden" data-preview-pane="stock">
-              <div class="preview-kpi-grid">
-                <div class="preview-kpi">
-                  <span class="pk-label">Buy Requests</span>
-                  <strong class="pk-val mono">Check In</strong>
-                  <span class="pk-tag success">Confirm / Problem</span>
-                </div>
-                <div class="preview-kpi">
-                  <span class="pk-label">Stock Out</span>
-                  <strong class="pk-val mono">Logged</strong>
-                  <span class="pk-tag warn">Damage / Expiry</span>
-                </div>
-                <div class="preview-kpi">
-                  <span class="pk-label">Handover</span>
-                  <strong class="pk-val mono">1-Click</strong>
-                  <span class="pk-tag neutral">No double deduct</span>
-                </div>
-              </div>
-              <div class="preview-list">
-                <div class="preview-row"><span>Owner Buy Request Verification</span><span class="badge badge-warning">Cost Per Unit</span></div>
-                <div class="preview-row"><span>Mismatch Report to Owner</span><span class="badge badge-danger">No Stock Added</span></div>
-                <div class="preview-row"><span>Customer Sold Orders Handover</span><span class="badge badge-success">Confirmed</span></div>
-                <div class="preview-row"><span>Low-Stock &amp; Out-of-Stock Alerts</span><span class="badge badge-warning">Real-Time</span></div>
-                <div class="preview-row"><span>Daily Stock Closing Report</span><span class="badge badge-info">CSV Export</span></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="preview-float-card top-right" aria-hidden="true">
-            <span class="material-symbols-outlined" style="color:var(--brand-green)">trending_up</span>
-            <div>
-              <strong>Real-Time Ledger</strong>
-              <small>No double counting</small>
-            </div>
-          </div>
-          <div class="preview-float-card bottom-left" aria-hidden="true">
-            <span class="material-symbols-outlined" style="color:var(--chart-expense)">notifications_active</span>
-            <div>
-              <strong>Smart Alerts</strong>
-              <small>Low stock &amp; Credit IDs</small>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Feature Showcase Section -->
-    <section class="section" id="features">
-      <div class="site-container">
-        <div class="section-head">
-          <span class="section-kicker">Platform Capabilities</span>
-          <h2 class="section-title">Everything you need to run your shop with confidence</h2>
-          <p class="section-subtitle">
-            Twelve practical modules designed around the real daily workflow of Ethiopian retail stores.
-          </p>
-        </div>
-
-        <div class="features-grid">
-          <article class="feature-card">
-            <div class="feature-icon green"><span class="material-symbols-outlined">point_of_sale</span></div>
-            <h3>Smart Point of Sale</h3>
-            <p>Sell multiple items in one transaction with +1 / −1 controls, direct quantity typing, and live stock validation.</p>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-icon dark"><span class="material-symbols-outlined">inventory_2</span></div>
-            <h3>Inventory Management</h3>
-            <p>Track stock levels, before-and-after quantities, and full movement history with atomic row locking.</p>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-icon orange"><span class="material-symbols-outlined">local_shipping</span></div>
-            <h3>Procurement Management</h3>
-            <p>Create single or multi-item Buy Requests with Company Name, dynamic Category → Unit selection, and Cost Per Unit.</p>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-icon red"><span class="material-symbols-outlined">account_balance_wallet</span></div>
-            <h3>Customer Borrowing &amp; Debt</h3>
-            <p>Issue unique Credit IDs with limits, split Borrow payments, and track partial or full repayments accurately.</p>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-icon green"><span class="material-symbols-outlined">analytics</span></div>
-            <h3>Financial Reports</h3>
-            <p>View active sales revenue, Cash &amp; Bank collected, item cost (COGS), gross profit, and net profit excluding cancelled sales.</p>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-icon orange"><span class="material-symbols-outlined">receipt_long</span></div>
-            <h3>Expense Tracking</h3>
-            <p>Record rent, utilities, and other operating expenses while keeping transport and loading costs inside procurement.</p>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-icon dark"><span class="material-symbols-outlined">savings</span></div>
-            <h3>Tax Savings Reserve</h3>
-            <p>Enter expected annual tax to calculate your monthly reserve recommendation (Annual &divide; 12) without reducing net profit.</p>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-icon green"><span class="material-symbols-outlined">qr_code_2</span></div>
-            <h3>Product Management</h3>
-            <p>Auto-generated permanent Item IDs, price editing, safe deactivation confirmation, and instant reactivation.</p>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-icon orange"><span class="material-symbols-outlined">psychology</span></div>
-            <h3>Customer Purchase Prediction</h3>
-            <p>Analyze real completed purchase history to identify regular customers who qualify for a Credit ID.</p>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-icon dark"><span class="material-symbols-outlined">assignment_turned_in</span></div>
-            <h3>Daily Closing Reports</h3>
-            <p>Cashiers and Stock Managers submit one verified daily report to the Owner with downloadable CSV exports.</p>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-icon red"><span class="material-symbols-outlined">warning</span></div>
-            <h3>Stock Management</h3>
-            <p>Record damaged or expired Stock Out items, monitor low-stock alerts, and confirm customer sold-order handovers.</p>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-icon green"><span class="material-symbols-outlined">groups</span></div>
-            <h3>Multi-Role Dashboard</h3>
-            <p>Dedicated responsive sidebars for Owner, Cashier, and Stock Manager with strict backend role permissions.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- Three Role Dashboards Section -->
-    <section class="section section-alt" id="roles">
-      <div class="site-container">
-        <div class="section-head">
-          <span class="section-kicker">Role-Based Workspaces</span>
-          <h2 class="section-title">One platform. Three focused dashboards.</h2>
-          <p class="section-subtitle">
-            Every team member sees only the tools they need — keeping operations fast, organized, and secure.
-          </p>
-        </div>
-
-        <div class="roles-grid">
-          <article class="role-showcase-card role-owner">
-            <div class="role-showcase-head">
-              <span class="role-chip">01 &bull; OWNER</span>
-              <div class="role-showcase-icon"><span class="material-symbols-outlined">dashboard</span></div>
-            </div>
-            <h3>Owner</h3>
-            <p class="role-showcase-lead">Full visibility into money, staff, buying, credit eligibility, and long-term profit.</p>
-            <ul class="role-check-list">
-              <li><span class="material-symbols-outlined">check_circle</span>Business performance overview</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Revenue and profit reports</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Product management &amp; reactivation</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Single &amp; multi-item Buy Requests</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Borrow / Credit ID management</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Expenses and tax savings reserve</li>
-            </ul>
-            <a href="/login.html" class="role-showcase-cta">Open Owner Login <span class="material-symbols-outlined">arrow_forward</span></a>
-          </article>
-
-          <article class="role-showcase-card role-cashier">
-            <div class="role-showcase-head">
-              <span class="role-chip">02 &bull; CASHIER</span>
-              <div class="role-showcase-icon"><span class="material-symbols-outlined">point_of_sale</span></div>
-            </div>
-            <h3>Cashier</h3>
-            <p class="role-showcase-lead">Speedy counter billing built to serve customers accurately with zero calculation errors.</p>
-            <ul class="role-check-list">
-              <li><span class="material-symbols-outlined">check_circle</span>Fast point of sale with +1 / −1 controls</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Cash, Bank, Borrow &amp; Multiple payments</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Customer purchase tracking</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Borrow ID validation &amp; repayments</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Per-product sales history &amp; cancellation</li>
-            </ul>
-            <a href="/login.html" class="role-showcase-cta">Open Cashier Login <span class="material-symbols-outlined">arrow_forward</span></a>
-          </article>
-
-          <article class="role-showcase-card role-stock">
-            <div class="role-showcase-head">
-              <span class="role-chip">03 &bull; STOCK MANAGER</span>
-              <div class="role-showcase-icon"><span class="material-symbols-outlined">warehouse</span></div>
-            </div>
-            <h3>Stock Manager</h3>
-            <p class="role-showcase-lead">Physical stock control ensuring every box received and handed over matches the books.</p>
-            <ul class="role-check-list">
-              <li><span class="material-symbols-outlined">check_circle</span>Confirmed Stock In &amp; Stock Out tracking</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Procurement check or problem reporting</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Sold-order customer handover confirmation</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Low-stock &amp; out-of-stock alerts</li>
-              <li><span class="material-symbols-outlined">check_circle</span>Daily stock closing CSV reports</li>
-            </ul>
-            <a href="/login.html" class="role-showcase-cta">Open Stock Login <span class="material-symbols-outlined">arrow_forward</span></a>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- How SuqFlow Works Section -->
-    <section class="section" id="how-it-works">
-      <div class="site-container">
-        <div class="section-head">
-          <span class="section-kicker">Simple Daily Workflow</span>
-          <h2 class="section-title">How SuqFlow Works</h2>
-          <p class="section-subtitle">
-            Four clear steps keep your Owner, Cashier, and Stock Manager perfectly in sync.
-          </p>
-        </div>
-
-        <div class="steps-grid">
-          <article class="step-card">
-            <span class="step-num mono">01</span>
-            <div class="step-icon"><span class="material-symbols-outlined">storefront</span></div>
-            <h3>Owner sets up the shop</h3>
-            <p>Creates staff accounts, sends Buy Requests with Company Name &amp; Cost Per Unit, and sets Credit IDs.</p>
-          </article>
-
-          <article class="step-card">
-            <span class="step-num mono">02</span>
-            <div class="step-icon"><span class="material-symbols-outlined">shopping_cart</span></div>
-            <h3>Cashier records sales</h3>
-            <p>Builds multi-item bills, accepts Cash, Bank, or Credit payments, and automatically logs every item sold.</p>
-          </article>
-
-          <article class="step-card">
-            <span class="step-num mono">03</span>
-            <div class="step-icon"><span class="material-symbols-outlined">fact_check</span></div>
-            <h3>Stock Manager verifies</h3>
-            <p>Confirms incoming purchases, logs damaged Stock Out items, and confirms customers received sold orders.</p>
-          </article>
-
-          <article class="step-card">
-            <span class="step-num mono">04</span>
-            <div class="step-icon"><span class="material-symbols-outlined">monitoring</span></div>
-            <h3>Owner monitors profit</h3>
-            <p>Reviews daily closing reports, real-time profit, customer debts, and monthly tax savings reserves.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- Business Benefits / About Section -->
-    <section class="section section-alt" id="about">
-      <div class="site-container about-split">
-        <div class="about-copy">
-          <span class="section-kicker">Why Shops Choose SuqFlow</span>
-          <h2 class="section-title">Built to eliminate guesswork from everyday shop management</h2>
-          <p class="about-text">
-            Small business owners lose time and money to paper notebooks, missing stock, forgotten debts, and unclear expenses. SuqFlow replaces scattered records with one transparent, role-based system built for local Ethiopian retail teams.
-          </p>
-
-          <ul class="benefits-list">
-            <li><span class="material-symbols-outlined">check_circle</span><div><strong>Understand daily business performance</strong> — see sales, cash collected, and net profit in seconds.</div></li>
-            <li><span class="material-symbols-outlined">check_circle</span><div><strong>Reduce stock management problems</strong> — prevent overselling and verify every purchase before stock rises.</div></li>
-            <li><span class="material-symbols-outlined">check_circle</span><div><strong>Manage customer debts safely</strong> — Owner-issued Credit IDs, limits, and full repayment history.</div></li>
-            <li><span class="material-symbols-outlined">check_circle</span><div><strong>Track expenses clearly</strong> — separate operating expenses from procurement transport &amp; loading costs.</div></li>
-            <li><span class="material-symbols-outlined">check_circle</span><div><strong>Make better purchasing decisions</strong> — know exact Cost Per Unit and expected profit before selling.</div></li>
-            <li><span class="material-symbols-outlined">check_circle</span><div><strong>Save for future tax obligations</strong> — plan Annual &divide; 12 monthly tax reserves without distorting profit.</div></li>
-            <li><span class="material-symbols-outlined">check_circle</span><div><strong>Improve team efficiency</strong> — every staff member finishes shifts with verified daily CSV reports.</div></li>
-          </ul>
-        </div>
-
-        <div class="about-visual">
-          <div class="about-photo-card">
-            <img src="/assets/images/home/hero-market.png" alt="Modern Ethiopian retail shop counter" />
-            <div class="about-photo-caption">
-              <span class="badge badge-success">SuqFlow ሱቅፍሎው</span>
-              <h3>Clear records. Better decisions. Stronger shops.</h3>
-              <p>Designed for kiosks, groceries, mini-markets, and growing retail businesses.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Final Call to Action -->
-    <section class="section">
-      <div class="site-container">
-        <div class="cta-banner">
-          <div class="cta-banner-copy">
-            <span class="cta-kicker">Ready to simplify your shop?</span>
-            <h2>Take Control of Your Business with SuqFlow.</h2>
-            <p>Sign in with your assigned role account to manage sales, stock, purchasing, customer credit, and financial reports in one place.</p>
-          </div>
-          <div class="cta-banner-actions">
-            <a href="/login.html" class="btn-cta-light">
-              Get Started
-              <span class="material-symbols-outlined" style="font-size:19px">arrow_forward</span>
-            </a>
-            <a href="#features" class="btn-cta-outline">Explore Features</a>
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- Footer -->
-  <footer class="site-footer">
-    <div class="site-container">
-      <div class="footer-grid">
-        <div class="footer-brand-col">
-          <a href="#top" class="footer-brand">
-            <img src="/assets/images/logo/suqflow-logo.png" alt="SuqFlow Logo" />
+        <div class="header-actions">
+          <button
+            type="button"
+            class="btn btn-icon"
+            data-theme-toggle
+            aria-label="Toggle dark or light theme"
+          >
+            <span class="material-symbols-outlined">dark_mode</span>
+          </button>
+          <a href="/login.html" class="btn-cta-nav">
+            Login
+            <span class="material-symbols-outlined" style="font-size: 18px"
+              >arrow_forward</span
+            >
           </a>
-          <p class="footer-desc">
-            SuqFlow (<span class="ethiopic">ሱቅፍሎው</span>) is a modern inventory, sales, procurement, credit, and financial reporting platform for Ethiopian small businesses.
-          </p>
-        </div>
-
-        <div>
-          <h4>Navigation</h4>
-          <ul class="footer-links">
-            <li><a href="#top">Home</a></li>
-            <li><a href="#features">Features</a></li>
-            <li><a href="#roles">Dashboards</a></li>
-            <li><a href="#how-it-works">How It Works</a></li>
-            <li><a href="#about">About</a></li>
-            <li><a href="/login.html">Login</a></li>
-          </ul>
-        </div>
-
-        <div>
-          <h4>Features</h4>
-          <ul class="footer-links">
-            <li><a href="#features">Smart Point of Sale</a></li>
-            <li><a href="#features">Inventory &amp; Stock</a></li>
-            <li><a href="#features">Procurement Requests</a></li>
-            <li><a href="#features">Customer Credit IDs</a></li>
-            <li><a href="#features">Financial Reports</a></li>
-            <li><a href="#features">Tax Savings Reserve</a></li>
-          </ul>
-        </div>
-
-        <div>
-          <h4>Contact</h4>
-          <ul class="footer-links footer-contact">
-            <li><span class="material-symbols-outlined">location_on</span>Addis Ababa, Ethiopia</li>
-            <li><span class="material-symbols-outlined">payments</span>Currency: Ethiopian Birr (ETB)</li>
-            <li><span class="material-symbols-outlined">support_agent</span>Contact your shop Owner for account setup</li>
-          </ul>
+          <button
+            type="button"
+            class="mobile-nav-toggle"
+            id="mobile-nav-toggle"
+            aria-label="Open menu"
+            aria-expanded="false"
+            aria-controls="mobile-nav-drawer"
+          >
+            <span class="material-symbols-outlined">menu</span>
+          </button>
         </div>
       </div>
 
-      <div class="footer-bottom">
-        <span>&copy; 2026 SuqFlow (<span class="ethiopic">ሱቅፍሎው</span>). All rights reserved.</span>
-        <span>Built for small-business clarity and control.</span>
+      <!-- Mobile Navigation Drawer -->
+      <div class="mobile-nav-drawer" id="mobile-nav-drawer" hidden>
+        <a href="#top" class="mobile-nav-link">Home</a>
+        <a href="#features" class="mobile-nav-link">Features</a>
+        <a href="#how-it-works" class="mobile-nav-link">How It Works</a>
+        <a href="#about" class="mobile-nav-link">About</a>
+        <a href="/login.html" class="btn btn-primary w-full mt-2">
+          Login to Workspace
+          <span class="material-symbols-outlined" style="font-size: 18px"
+            >arrow_forward</span
+          >
+        </a>
       </div>
-    </div>
-  </footer>
+    </header>
 
-  <script type="module" src="/js/main.js"></script>
-</body>
+    <main>
+      <!-- Hero Section -->
+      <section class="hero-section">
+        <div class="hero-grid-bg" aria-hidden="true"></div>
+        <div class="site-container hero-inner">
+          <div class="hero-copy-col">
+            <div class="hero-eyebrow">
+              <span class="hero-dot"></span>
+              Built for Ethiopian Small Businesses &bull; ETB
+            </div>
+
+            <h1 class="hero-title">
+              Manage Your Shop.<br />
+              <span class="hero-title-accent">Control Your Business.</span>
+            </h1>
+
+            <p class="hero-subtitle">
+              SuqFlow brings sales, inventory, procurement, customer borrowing,
+              and financial reports together in one powerful platform designed
+              for local businesses.
+            </p>
+
+            <div class="hero-cta-row">
+              <a href="/login.html" class="btn-hero-primary">
+                Get Started
+                <span class="material-symbols-outlined" style="font-size: 19px"
+                  >arrow_forward</span
+                >
+              </a>
+              <a href="#features" class="btn-hero-secondary">
+                <span class="material-symbols-outlined" style="font-size: 19px"
+                  >grid_view</span
+                >
+                Explore Features
+              </a>
+            </div>
+
+            <div class="hero-trust-row">
+              <span class="trust-pill"
+                ><span class="material-symbols-outlined">verified_user</span> 3
+                Role Dashboards</span
+              >
+              <span class="trust-pill"
+                ><span class="material-symbols-outlined">payments</span> Cash,
+                Bank &amp; Credit</span
+              >
+              <span class="trust-pill"
+                ><span class="material-symbols-outlined">lock</span> Secure JWT
+                Login</span
+              >
+            </div>
+          </div>
+
+          <!-- Interactive SuqFlow Dashboard Preview -->
+          <div class="hero-preview-col">
+            <div class="preview-window" aria-label="SuqFlow interface preview">
+              <div class="preview-window-bar">
+                <div class="preview-dots">
+                  <span class="pdot red"></span>
+                  <span class="pdot orange"></span>
+                  <span class="pdot green"></span>
+                </div>
+                <div
+                  class="preview-tabs"
+                  role="tablist"
+                  aria-label="Preview role dashboard"
+                >
+                  <button
+                    type="button"
+                    class="preview-tab active"
+                    role="tab"
+                    aria-selected="true"
+                    data-preview="owner"
+                  >
+                    Owner
+                  </button>
+                  <button
+                    type="button"
+                    class="preview-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-preview="cashier"
+                  >
+                    Cashier
+                  </button>
+                  <button
+                    type="button"
+                    class="preview-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-preview="stock"
+                  >
+                    Stock Manager
+                  </button>
+                </div>
+                <span class="preview-badge">Preview</span>
+              </div>
+
+              <!-- Owner Preview Pane -->
+              <div class="preview-body" data-preview-pane="owner">
+                <div class="preview-kpi-grid">
+                  <div class="preview-kpi">
+                    <span class="pk-label">Monthly Sales</span>
+                    <strong class="pk-val mono">ETB Reports</strong>
+                    <span class="pk-tag success">Live tracking</span>
+                  </div>
+                  <div class="preview-kpi">
+                    <span class="pk-label">Tax Reserve</span>
+                    <strong class="pk-val mono">Annual &divide; 12</strong>
+                    <span class="pk-tag warn">Saved separately</span>
+                  </div>
+                  <div class="preview-kpi">
+                    <span class="pk-label">Credit IDs</span>
+                    <strong class="pk-val mono">BRW-••••</strong>
+                    <span class="pk-tag neutral">Owner issued</span>
+                  </div>
+                </div>
+                <div class="preview-chart-card">
+                  <div class="preview-chart-head">
+                    <span>Revenue vs Operating Expenses</span>
+                    <span class="mono text-sm">ETB</span>
+                  </div>
+                  <div class="preview-bars" aria-hidden="true">
+                    <div class="pbar-col">
+                      <span class="pbar rev" style="height: 58%"></span
+                      ><span class="pbar exp" style="height: 26%"></span
+                      ><small>Mon</small>
+                    </div>
+                    <div class="pbar-col">
+                      <span class="pbar rev" style="height: 74%"></span
+                      ><span class="pbar exp" style="height: 31%"></span
+                      ><small>Tue</small>
+                    </div>
+                    <div class="pbar-col">
+                      <span class="pbar rev" style="height: 64%"></span
+                      ><span class="pbar exp" style="height: 24%"></span
+                      ><small>Wed</small>
+                    </div>
+                    <div class="pbar-col">
+                      <span class="pbar rev" style="height: 88%"></span
+                      ><span class="pbar exp" style="height: 34%"></span
+                      ><small>Thu</small>
+                    </div>
+                    <div class="pbar-col">
+                      <span class="pbar rev" style="height: 96%"></span
+                      ><span class="pbar exp" style="height: 29%"></span
+                      ><small>Fri</small>
+                    </div>
+                    <div class="pbar-col">
+                      <span class="pbar rev" style="height: 79%"></span
+                      ><span class="pbar exp" style="height: 22%"></span
+                      ><small>Sat</small>
+                    </div>
+                  </div>
+                </div>
+                <div class="preview-list">
+                  <div class="preview-row">
+                    <span>Buy Stock Request</span
+                    ><span class="badge badge-warning">Company Name</span>
+                  </div>
+                  <div class="preview-row">
+                    <span>Available Items List</span
+                    ><span class="badge badge-success">Auto PRD ID</span>
+                  </div>
+                  <div class="preview-row">
+                    <span>Daily Staff Closings</span
+                    ><span class="badge badge-info">CSV Report</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Cashier Preview Pane -->
+              <div class="preview-body hidden" data-preview-pane="cashier">
+                <div class="preview-kpi-grid">
+                  <div class="preview-kpi">
+                    <span class="pk-label">Multi-Item Cart</span>
+                    <strong class="pk-val mono">− 1 +</strong>
+                    <span class="pk-tag success">Stock checked</span>
+                  </div>
+                  <div class="preview-kpi">
+                    <span class="pk-label">Split Payment</span>
+                    <strong class="pk-val mono">4 Modes</strong>
+                    <span class="pk-tag warn">Cash/Bank/Borrow</span>
+                  </div>
+                  <div class="preview-kpi">
+                    <span class="pk-label">Receipts</span>
+                    <strong class="pk-val mono">Per Item</strong>
+                    <span class="pk-tag neutral">Grouped Tx</span>
+                  </div>
+                </div>
+                <div class="preview-list">
+                  <div class="preview-row">
+                    <span>Search by Name, ID, or Barcode</span
+                    ><span class="badge badge-success">Instant</span>
+                  </div>
+                  <div class="preview-row">
+                    <span>Cash + Bank + Borrow Split</span
+                    ><span class="badge badge-info">Verified</span>
+                  </div>
+                  <div class="preview-row">
+                    <span>Credit Limit Validation</span
+                    ><span class="badge badge-warning">BRW ID Check</span>
+                  </div>
+                  <div class="preview-row">
+                    <span>Sold Order Sent to Stock Manager</span
+                    ><span class="badge badge-success">Auto Linked</span>
+                  </div>
+                  <div class="preview-row">
+                    <span>Cancel Own Sale (With Reason)</span
+                    ><span class="badge badge-danger">Restores Stock</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Stock Manager Preview Pane -->
+              <div class="preview-body hidden" data-preview-pane="stock">
+                <div class="preview-kpi-grid">
+                  <div class="preview-kpi">
+                    <span class="pk-label">Buy Requests</span>
+                    <strong class="pk-val mono">Check In</strong>
+                    <span class="pk-tag success">Confirm / Problem</span>
+                  </div>
+                  <div class="preview-kpi">
+                    <span class="pk-label">Stock Out</span>
+                    <strong class="pk-val mono">Logged</strong>
+                    <span class="pk-tag warn">Damage / Expiry</span>
+                  </div>
+                  <div class="preview-kpi">
+                    <span class="pk-label">Handover</span>
+                    <strong class="pk-val mono">1-Click</strong>
+                    <span class="pk-tag neutral">No double deduct</span>
+                  </div>
+                </div>
+                <div class="preview-list">
+                  <div class="preview-row">
+                    <span>Owner Buy Request Verification</span
+                    ><span class="badge badge-warning">Cost Per Unit</span>
+                  </div>
+                  <div class="preview-row">
+                    <span>Mismatch Report to Owner</span
+                    ><span class="badge badge-danger">No Stock Added</span>
+                  </div>
+                  <div class="preview-row">
+                    <span>Customer Sold Orders Handover</span
+                    ><span class="badge badge-success">Confirmed</span>
+                  </div>
+                  <div class="preview-row">
+                    <span>Low-Stock &amp; Out-of-Stock Alerts</span
+                    ><span class="badge badge-warning">Real-Time</span>
+                  </div>
+                  <div class="preview-row">
+                    <span>Daily Stock Closing Report</span
+                    ><span class="badge badge-info">CSV Export</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="preview-float-card top-right" aria-hidden="true">
+              <span
+                class="material-symbols-outlined"
+                style="color: var(--brand-green)"
+                >trending_up</span
+              >
+              <div>
+                <strong>Real-Time Ledger</strong>
+                <small>No double counting</small>
+              </div>
+            </div>
+            <div class="preview-float-card bottom-left" aria-hidden="true">
+              <span
+                class="material-symbols-outlined"
+                style="color: var(--chart-expense)"
+                >notifications_active</span
+              >
+              <div>
+                <strong>Smart Alerts</strong>
+                <small>Low stock &amp; Credit IDs</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Feature Showcase Section -->
+      <section class="section" id="features">
+        <div class="site-container">
+          <div class="section-head">
+            <span class="section-kicker">Platform Capabilities</span>
+            <h2 class="section-title">
+              Everything you need to run your shop with confidence
+            </h2>
+            <p class="section-subtitle">
+              Twelve practical modules designed around the real daily workflow
+              of Ethiopian retail stores.
+            </p>
+          </div>
+
+          <div class="features-grid">
+            <article class="feature-card">
+              <div class="feature-icon green">
+                <span class="material-symbols-outlined">point_of_sale</span>
+              </div>
+              <h3>Smart Point of Sale</h3>
+              <p>
+                Sell multiple items in one transaction with +1 / −1 controls,
+                direct quantity typing, and live stock validation.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon dark">
+                <span class="material-symbols-outlined">inventory_2</span>
+              </div>
+              <h3>Inventory Management</h3>
+              <p>
+                Track stock levels, before-and-after quantities, and full
+                movement history with atomic row locking.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon orange">
+                <span class="material-symbols-outlined">local_shipping</span>
+              </div>
+              <h3>Procurement Management</h3>
+              <p>
+                Create single or multi-item Buy Requests with Company Name,
+                dynamic Category → Unit selection, and Cost Per Unit.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon red">
+                <span class="material-symbols-outlined"
+                  >account_balance_wallet</span
+                >
+              </div>
+              <h3>Customer Borrowing &amp; Debt</h3>
+              <p>
+                Issue unique Credit IDs with limits, split Borrow payments, and
+                track partial or full repayments accurately.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon green">
+                <span class="material-symbols-outlined">analytics</span>
+              </div>
+              <h3>Financial Reports</h3>
+              <p>
+                View active sales revenue, Cash &amp; Bank collected, item cost
+                (COGS), gross profit, and net profit excluding cancelled sales.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon orange">
+                <span class="material-symbols-outlined">receipt_long</span>
+              </div>
+              <h3>Expense Tracking</h3>
+              <p>
+                Record rent, utilities, and other operating expenses while
+                keeping transport and loading costs inside procurement.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon dark">
+                <span class="material-symbols-outlined">savings</span>
+              </div>
+              <h3>Tax Savings Reserve</h3>
+              <p>
+                Enter expected annual tax to calculate your monthly reserve
+                recommendation (Annual &divide; 12) without reducing net profit.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon green">
+                <span class="material-symbols-outlined">qr_code_2</span>
+              </div>
+              <h3>Product Management</h3>
+              <p>
+                Auto-generated permanent Item IDs, price editing, safe
+                deactivation confirmation, and instant reactivation.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon orange">
+                <span class="material-symbols-outlined">psychology</span>
+              </div>
+              <h3>Customer Purchase Prediction</h3>
+              <p>
+                Analyze real completed purchase history to identify regular
+                customers who qualify for a Credit ID.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon dark">
+                <span class="material-symbols-outlined"
+                  >assignment_turned_in</span
+                >
+              </div>
+              <h3>Daily Closing Reports</h3>
+              <p>
+                Cashiers and Stock Managers submit one verified daily report to
+                the Owner with downloadable CSV exports.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon red">
+                <span class="material-symbols-outlined">warning</span>
+              </div>
+              <h3>Stock Management</h3>
+              <p>
+                Record damaged or expired Stock Out items, monitor low-stock
+                alerts, and confirm customer sold-order handovers.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon green">
+                <span class="material-symbols-outlined">groups</span>
+              </div>
+              <h3>Multi-Role Dashboard</h3>
+              <p>
+                Dedicated responsive sidebars for Owner, Cashier, and Stock
+                Manager with strict backend role permissions.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Three Role Dashboards Section -->
+      <section class="section section-alt" id="roles">
+        <div class="site-container">
+          <div class="section-head">
+            <span class="section-kicker">Role-Based Workspaces</span>
+            <h2 class="section-title">
+              One platform. Three focused dashboards.
+            </h2>
+            <p class="section-subtitle">
+              Every team member sees only the tools they need — keeping
+              operations fast, organized, and secure.
+            </p>
+          </div>
+
+          <div class="roles-grid">
+            <article class="role-showcase-card role-owner">
+              <div class="role-showcase-head">
+                <span class="role-chip">01 &bull; OWNER</span>
+                <div class="role-showcase-icon">
+                  <span class="material-symbols-outlined">dashboard</span>
+                </div>
+              </div>
+              <h3>Owner</h3>
+              <p class="role-showcase-lead">
+                Full visibility into money, staff, buying, credit eligibility,
+                and long-term profit.
+              </p>
+              <ul class="role-check-list">
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Business performance overview
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Revenue and profit reports
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Product management &amp; reactivation
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Single &amp; multi-item Buy Requests
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Borrow / Credit ID management
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Expenses and tax savings reserve
+                </li>
+              </ul>
+              <a href="/login.html" class="role-showcase-cta"
+                >Owner<span class="material-symbols-outlined"
+                  >arrow_forward</span
+                ></a
+              >
+            </article>
+
+            <article class="role-showcase-card role-cashier">
+              <div class="role-showcase-head">
+                <span class="role-chip">02 &bull; CASHIER</span>
+                <div class="role-showcase-icon">
+                  <span class="material-symbols-outlined">point_of_sale</span>
+                </div>
+              </div>
+              <h3>Cashier</h3>
+              <p class="role-showcase-lead">
+                Speedy counter billing built to serve customers accurately with
+                zero calculation errors.
+              </p>
+              <ul class="role-check-list">
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Fast point of sale with +1 / −1 controls
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Cash, Bank, Borrow &amp; Multiple payments
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Customer purchase tracking
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Borrow ID validation &amp; repayments
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Per-product sales history &amp; cancellation
+                </li>
+              </ul>
+              <a href="/login.html" class="role-showcase-cta"
+                >Cashier<span class="material-symbols-outlined"
+                  >arrow_forward</span
+                ></a
+              >
+            </article>
+
+            <article class="role-showcase-card role-stock">
+              <div class="role-showcase-head">
+                <span class="role-chip">03 &bull; STOCK MANAGER</span>
+                <div class="role-showcase-icon">
+                  <span class="material-symbols-outlined">warehouse</span>
+                </div>
+              </div>
+              <h3>Stock Manager</h3>
+              <p class="role-showcase-lead">
+                Physical stock control ensuring every box received and handed
+                over matches the books.
+              </p>
+              <ul class="role-check-list">
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Confirmed Stock In &amp; Stock Out tracking
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Procurement check or problem reporting
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Sold-order customer handover confirmation
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Low-stock &amp; out-of-stock alerts
+                </li>
+                <li>
+                  <span class="material-symbols-outlined">check_circle</span
+                  >Daily stock closing CSV reports
+                </li>
+              </ul>
+              <a href="/login.html" class="role-showcase-cta"
+                >Stock<span class="material-symbols-outlined"
+                  >arrow_forward</span
+                ></a
+              >
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- How SuqFlow Works Section -->
+      <section class="section" id="how-it-works">
+        <div class="site-container">
+          <div class="section-head">
+            <span class="section-kicker">Simple Daily Workflow</span>
+            <h2 class="section-title">How SuqFlow Works</h2>
+            <p class="section-subtitle">
+              Four clear steps keep your Owner, Cashier, and Stock Manager
+              perfectly in sync.
+            </p>
+          </div>
+
+          <div class="steps-grid">
+            <article class="step-card">
+              <span class="step-num mono">01</span>
+              <div class="step-icon">
+                <span class="material-symbols-outlined">storefront</span>
+              </div>
+              <h3>Owner sets up the shop</h3>
+              <p>
+                Creates staff accounts, sends Buy Requests with Company Name
+                &amp; Cost Per Unit, and sets Credit IDs.
+              </p>
+            </article>
+
+            <article class="step-card">
+              <span class="step-num mono">02</span>
+              <div class="step-icon">
+                <span class="material-symbols-outlined">shopping_cart</span>
+              </div>
+              <h3>Cashier records sales</h3>
+              <p>
+                Builds multi-item bills, accepts Cash, Bank, or Credit payments,
+                and automatically logs every item sold.
+              </p>
+            </article>
+
+            <article class="step-card">
+              <span class="step-num mono">03</span>
+              <div class="step-icon">
+                <span class="material-symbols-outlined">fact_check</span>
+              </div>
+              <h3>Stock Manager verifies</h3>
+              <p>
+                Confirms incoming purchases, logs damaged Stock Out items, and
+                confirms customers received sold orders.
+              </p>
+            </article>
+
+            <article class="step-card">
+              <span class="step-num mono">04</span>
+              <div class="step-icon">
+                <span class="material-symbols-outlined">monitoring</span>
+              </div>
+              <h3>Owner monitors profit</h3>
+              <p>
+                Reviews daily closing reports, real-time profit, customer debts,
+                and monthly tax savings reserves.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Business Benefits / About Section -->
+      <section class="section section-alt" id="about">
+        <div class="site-container about-split">
+          <div class="about-copy">
+            <span class="section-kicker">Why Shops Choose SuqFlow</span>
+            <h2 class="section-title">
+              Built to eliminate guesswork from everyday shop management
+            </h2>
+            <p class="about-text">
+              Small business owners lose time and money to paper notebooks,
+              missing stock, forgotten debts, and unclear expenses. SuqFlow
+              replaces scattered records with one transparent, role-based system
+              built for local Ethiopian retail teams.
+            </p>
+
+            <ul class="benefits-list">
+              <li>
+                <span class="material-symbols-outlined">check_circle</span>
+                <div>
+                  <strong>Understand daily business performance</strong> — see
+                  sales, cash collected, and net profit in seconds.
+                </div>
+              </li>
+              <li>
+                <span class="material-symbols-outlined">check_circle</span>
+                <div>
+                  <strong>Reduce stock management problems</strong> — prevent
+                  overselling and verify every purchase before stock rises.
+                </div>
+              </li>
+              <li>
+                <span class="material-symbols-outlined">check_circle</span>
+                <div>
+                  <strong>Manage customer debts safely</strong> — Owner-issued
+                  Credit IDs, limits, and full repayment history.
+                </div>
+              </li>
+              <li>
+                <span class="material-symbols-outlined">check_circle</span>
+                <div>
+                  <strong>Track expenses clearly</strong> — separate operating
+                  expenses from procurement transport &amp; loading costs.
+                </div>
+              </li>
+              <li>
+                <span class="material-symbols-outlined">check_circle</span>
+                <div>
+                  <strong>Make better purchasing decisions</strong> — know exact
+                  Cost Per Unit and expected profit before selling.
+                </div>
+              </li>
+              <li>
+                <span class="material-symbols-outlined">check_circle</span>
+                <div>
+                  <strong>Save for future tax obligations</strong> — plan Annual
+                  &divide; 12 monthly tax reserves without distorting profit.
+                </div>
+              </li>
+              <li>
+                <span class="material-symbols-outlined">check_circle</span>
+                <div>
+                  <strong>Improve team efficiency</strong> — every staff member
+                  finishes shifts with verified daily CSV reports.
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <div class="about-visual">
+            <div class="about-photo-card">
+              <img
+                src="/assets/images/home/hero-market.png"
+                alt="Modern Ethiopian retail shop counter"
+              />
+              <div class="about-photo-caption">
+                <span class="badge badge-success">SuqFlow ሱቅፍሎው</span>
+                <h3>Clear records. Better decisions. Stronger shops.</h3>
+                <p>
+                  Designed for kiosks, groceries, mini-markets, and growing
+                  retail businesses.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Final Call to Action -->
+      <section class="section">
+        <div class="site-container">
+          <div class="cta-banner">
+            <div class="cta-banner-copy">
+              <span class="cta-kicker">Ready to simplify your shop?</span>
+              <h2>Take Control of Your Business with SuqFlow.</h2>
+              <p>
+                Sign in with your assigned role account to manage sales, stock,
+                purchasing, customer credit, and financial reports in one place.
+              </p>
+            </div>
+            <div class="cta-banner-actions">
+              <a href="/login.html" class="btn-cta-light">
+                Get Started
+                <span class="material-symbols-outlined" style="font-size: 19px"
+                  >arrow_forward</span
+                >
+              </a>
+              <a href="#features" class="btn-cta-outline">Explore Features</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="site-container">
+        <div class="footer-grid">
+          <div class="footer-brand-col">
+            <a href="#top" class="footer-brand">
+              <img
+                src="/assets/images/logo/suqflow-logo.png"
+                alt="SuqFlow Logo"
+              />
+            </a>
+            <p class="footer-desc">
+              SuqFlow (<span class="ethiopic">ሱቅፍሎው</span>) is a modern
+              inventory, sales, procurement, credit, and financial reporting
+              platform for Ethiopian small businesses.
+            </p>
+          </div>
+
+          <div>
+            <h4>Navigation</h4>
+            <ul class="footer-links">
+              <li><a href="#top">Home</a></li>
+              <li><a href="#features">Features</a></li>
+              <li><a href="#roles">Dashboards</a></li>
+              <li><a href="#how-it-works">How It Works</a></li>
+              <li><a href="#about">About</a></li>
+              <li><a href="/login.html">Login</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4>Features</h4>
+            <ul class="footer-links">
+              <li><a href="#features">Smart Point of Sale</a></li>
+              <li><a href="#features">Inventory &amp; Stock</a></li>
+              <li><a href="#features">Procurement Requests</a></li>
+              <li><a href="#features">Customer Credit IDs</a></li>
+              <li><a href="#features">Financial Reports</a></li>
+              <li><a href="#features">Tax Savings Reserve</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4>Contact</h4>
+            <ul class="footer-links footer-contact">
+              <li>
+                <span class="material-symbols-outlined">location_on</span>Addis
+                Ababa, Ethiopia
+              </li>
+              <li>
+                <span class="material-symbols-outlined">payments</span>Currency:
+                Ethiopian Birr (ETB)
+              </li>
+              <li>
+                <span class="material-symbols-outlined">support_agent</span
+                >Contact your shop Owner for account setup
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <span
+            >&copy; 2026 SuqFlow (<span class="ethiopic">ሱቅፍሎው</span>). All
+            rights reserved.</span
+          >
+          <span>Built for small-business clarity and control.</span>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
 </html>

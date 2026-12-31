@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
 import * as authController from '../controllers/auth.controller.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, authorize } from '../middleware/auth.js';
+import { ROLES } from '../config/constants.js';
 import { handleValidationErrors } from '../middleware/validate.js';
 import { authLimiter } from '../middleware/rateLimiter.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -31,6 +32,24 @@ router.post(
 );
 router.post('/logout', authenticate, asyncHandler(authController.logout));
 router.get('/me', authenticate, asyncHandler(authController.me));
+router.put(
+  '/profile',
+  authenticate,
+  authorize(ROLES.OWNER),
+  [
+    body('full_name').optional().isString().trim().notEmpty().withMessage('Full name cannot be empty'),
+    body('username')
+      .optional()
+      .isString()
+      .trim()
+      .isLength({ min: 3 })
+      .withMessage('Username must be at least 3 characters'),
+    body('email').optional({ nullable: true, checkFalsy: true }).isEmail().withMessage('Valid email is required'),
+    body('phone').optional({ nullable: true }).isString().trim(),
+  ],
+  handleValidationErrors,
+  asyncHandler(authController.updateProfile)
+);
 router.put(
   '/change-password',
   authenticate,

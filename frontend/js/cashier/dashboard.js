@@ -3,6 +3,7 @@ import { initDashboardHistory, performLogout, pushDashboardView, requireRole } f
 import { ROLES, roleLabel } from '../config/config.js';
 import { initTheme } from '../components/theme.js';
 import { openNotificationsModal, refreshNotificationBadge } from '../components/notifications.js';
+import { openProfileModal } from '../components/profile.js';
 import { escapeHtml, formatETB } from '../components/ui.js';
 import { renderPOS } from './views/pos.js';
 import { renderDeliveries, renderHistory } from './views/sales.js';
@@ -37,6 +38,7 @@ backdropEl?.addEventListener('click', () => {
 
 document.getElementById('logout-btn')?.addEventListener('click', performLogout);
 document.getElementById('notif-btn')?.addEventListener('click', () => openNotificationsModal());
+document.getElementById('profile-btn')?.addEventListener('click', () => openProfileModal());
 
 const STRIP_LINKS = [
   ['strip-total', 'history', 'Open Sales List'],

@@ -17,6 +17,11 @@ export async function me(req, res) {
   return sendSuccess(res, user, 'Current user profile retrieved');
 }
 
+export async function updateProfile(req, res) {
+  const user = await authService.updateOwnProfile(req.user.id, req.body, getRequestMeta(req));
+  return sendSuccess(res, user, 'Profile updated successfully');
+}
+
 export async function changePassword(req, res) {
   const result = await authService.changePassword(req.user.id, req.body, getRequestMeta(req));
   return sendSuccess(res, result, 'Password changed successfully. Please login again.');

@@ -46,14 +46,14 @@ export async function renderProcurements(state = { page: 1, status: '' }) {
                 ? rows.map((r) => `<tr>
                     <td class="mono font-semibold">${escapeHtml(r.request_code)}</td>
                     <td><strong>${escapeHtml(r.product_name)}</strong>${r.package_label ? ` <span class="badge badge-info" style="margin-left:4px">${escapeHtml(r.package_label)}</span>` : ''}${r.product_sku ? `<div class="mono text-sm text-muted">${escapeHtml(r.product_sku)}</div>` : '<div class="text-sm text-warning">New Item</div>'}</td>
-                    <td>${escapeHtml(r.supplier_name || 'â€”')}</td>
+                    <td>${escapeHtml(r.supplier_name || '—')}</td>
                     <td class="text-right mono">${r.quantity} ${escapeHtml(r.unit)}</td>
                     <td class="text-right mono">${formatETB(r.total_acquisition_cost)}</td>
                     <td class="mono text-sm">${formatDate(r.purchase_date)}</td>
                     <td>${statusBadge(r.status)}</td>
-                    <td class="text-sm text-error">${escapeHtml(r.mismatch_reason || 'â€”')}</td>
+                    <td class="text-sm text-error">${escapeHtml(r.mismatch_reason || '—')}</td>
                     <td class="text-right">
-                      ${r.status === 'MISMATCH' || r.status === 'PENDING' ? `<button type="button" class="btn btn-secondary btn-sm" data-edit-prc="${r.id}">Edit &amp; Resend</button>` : 'â€”'}
+                      ${r.status === 'MISMATCH' || r.status === 'PENDING' ? `<button type="button" class="btn btn-secondary btn-sm" data-edit-prc="${r.id}">Edit &amp; Resend</button>` : '—'}
                     </td>
                   </tr>`).join('')
                 : `<tr><td colspan="9" class="empty-state">No buy requests yet.</td></tr>`
@@ -116,7 +116,7 @@ function buildProcurementRowHtml(index, existing = null, products = [], categori
               <div class="form-group">
                 <label class="form-label">Pick Existing Item (optional)</label>
                 <select class="form-control prc-product-select">
-                  <option value="">â€” New Item â€”</option>
+                  <option value="">— New Item —</option>
                   ${products.map((p) => `<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.sku)})</option>`).join('')}
                 </select>
               </div>
@@ -185,7 +185,7 @@ function buildProcurementRowHtml(index, existing = null, products = [], categori
           <input class="form-control prc-sell" type="number" step="0.01" min="0" required value="${existing?.selling_price ?? ''}" />
         </div>
       </div>
-      <div class="text-sm mt-2 prc-margin-display text-muted">Profit per unit: â€”</div>
+      <div class="text-sm mt-2 prc-margin-display text-muted">Profit per unit: —</div>
     </div>
   `;
 }
@@ -195,7 +195,7 @@ function openProcurementModal(existing, products, categories, onSaved) {
   let mode = 'single';
 
   openModal({
-    title: isEdit ? `Edit & Resend â€” ${existing.request_code}` : 'New Buy Request',
+    title: isEdit ? `Edit & Resend — ${existing.request_code}` : 'New Buy Request',
     size: 'modal-lg',
     bodyHtml: `
       ${
@@ -216,7 +216,7 @@ function openProcurementModal(existing, products, categories, onSaved) {
           ? ''
           : `<button type="button" class="btn btn-secondary btn-sm hidden" id="prc-add-row">+ Add Another Product</button>
              <div id="prc-shared-costs-box" class="card hidden mt-3" style="padding:14px;border:1px solid var(--primary);background:var(--surface-alt)">
-               <div class="font-semibold text-sm mb-2">Shared Costs (entered once â€” divided equally across all added products)</div>
+               <div class="font-semibold text-sm mb-2">Shared Costs (entered once — divided equally across all added products)</div>
                <div class="form-row-3">
                  <div class="form-group" style="margin-bottom:6px">
                    <label class="form-label">Transport Cost (ETB)</label>
@@ -271,7 +271,7 @@ function openProcurementModal(existing, products, categories, onSaved) {
         if (sharedSummary) {
           sharedSummary.textContent =
             mode === 'multi'
-              ? `Total shared: ${formatETB(shared.totalShared)} Ã· ${shared.count} product(s) = ${formatETB(shared.sharePerItem)} added to each product's Total Cost`
+              ? `Total shared: ${formatETB(shared.totalShared)} ÷ ${shared.count} product(s) = ${formatETB(shared.sharePerItem)} added to each product's Total Cost`
               : '';
         }
         container.querySelectorAll('.prc-item-card').forEach((c) => calcRow(c, shared.sharePerItem));
@@ -288,12 +288,12 @@ function openProcurementModal(existing, products, categories, onSaved) {
 
         if (catVal === 'Liquid' && (unitVal === 'Dozen' || unitVal === 'Carton') && literVal) {
           const basePart = pkgSize !== 1 && pkgLabelText ? pkgLabelText : (unitVal === 'Dozen' ? 'Dozen (12 units)' : unitVal);
-          return `${unitVal} â€” ${literVal} L (${basePart})`;
+          return `${unitVal} — ${literVal} L (${basePart})`;
         }
         if (pkgSize !== 1 && pkgLabelText) {
-          return `${unitVal} â€” ${pkgLabelText}`;
+          return `${unitVal} — ${pkgLabelText}`;
         }
-        return `${unitVal} â€” Standard`;
+        return `${unitVal} — Standard`;
       }
 
       function calcRow(card, sharedShare = null) {
@@ -478,7 +478,7 @@ function openProcurementModal(existing, products, categories, onSaved) {
           const pkgSize = Number(pkgSel?.value || 1);
           const pkgLabelText = pkgSel?.options[pkgSel.selectedIndex]?.text || '';
           const unitVal = card.querySelector('.prc-unit').value;
-          const variantLabel = pkgSize !== 1 && pkgLabelText ? `${unitVal} â€” ${pkgLabelText}` : `${unitVal} â€” Standard`;
+          const variantLabel = pkgSize !== 1 && pkgLabelText ? `${unitVal} — ${pkgLabelText}` : `${unitVal} — Standard`;
           const buyTotal = Number(card.querySelector('.prc-buy-total').value);
           let transport = 0;
           let loading = 0;

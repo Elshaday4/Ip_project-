@@ -71,6 +71,7 @@ export const api = {
     apiRequest('/auth/reset-password', { method: 'POST', body: data, skipAuthRedirect: true }),
   logout: () => apiRequest('/auth/logout', { method: 'POST', skipAuthRedirect: true }),
   me: () => apiRequest('/auth/me'),
+  updateProfile: (data) => apiRequest('/auth/profile', { method: 'PUT', body: data }),
   changePassword: (current_password, new_password) =>
     apiRequest('/auth/change-password', { method: 'PUT', body: { current_password, new_password } }),
 
