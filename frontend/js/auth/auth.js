@@ -41,10 +41,17 @@ export function installAuthBackGuard() {
 }
 
 // Proper browser history for dashboard views so Back/Forward stays inside the dashboard
+// and pressing Back at the entry point prompts the user to log out instead of leaving.
+let currentDashboardView = null;
+
 export function initDashboardHistory(validViews, defaultView, onViewChange) {
   const rawHash = window.location.hash.replace(/^#/, '');
   const initialView = validViews.includes(rawHash) ? rawHash : defaultView;
-  window.history.replaceState({ view: initialView }, '', `#${initialView}`);
+  currentDashboardView = initialView;
+
+  // Sentinel entry behind the dashboard so browser Back triggers logout confirmation
+  window.history.replaceState({ suqflowGuard: true, view: initialView }, '', `#${initialView}`);
+  window.history.pushState({ view: initialView }, '', `#${initialView}`);
 
   window.addEventListener('popstate', (event) => {
     const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
@@ -52,9 +59,18 @@ export function initDashboardHistory(validViews, defaultView, onViewChange) {
       window.location.replace('/login.html');
       return;
     }
+    if (event.state?.suqflowGuard) {
+      const stayView = validViews.includes(currentDashboardView) ? currentDashboardView : initialView;
+      window.history.pushState({ view: stayView }, '', `#${stayView}`);
+      if (!document.getElementById('confirm-logout-btn')) {
+        performLogout();
+      }
+      return;
+    }
     const nextHash = window.location.hash.replace(/^#/, '');
     const view = event.state?.view || (validViews.includes(nextHash) ? nextHash : defaultView);
     if (validViews.includes(view)) {
+      currentDashboardView = view;
       onViewChange(view, { fromHistory: true });
     }
   });
@@ -63,6 +79,7 @@ export function initDashboardHistory(validViews, defaultView, onViewChange) {
 }
 
 export function pushDashboardView(view) {
+  currentDashboardView = view;
   if (window.location.hash !== `#${view}`) {
     window.history.pushState({ view }, '', `#${view}`);
   }
