@@ -24,8 +24,24 @@ if (existingToken && existingUser?.role) {
 const form = document.getElementById('login-form');
 const errorBox = document.getElementById('login-error');
 const submitBtn = document.getElementById('login-submit');
+const usernameInput = document.getElementById('username');
 const pwdInput = document.getElementById('password');
 const togglePwdBtn = document.getElementById('toggle-password');
+
+function clearLoginFields() {
+  if (form) form.reset();
+  if (usernameInput) usernameInput.value = '';
+  if (pwdInput) {
+    pwdInput.value = '';
+    pwdInput.type = 'password';
+  }
+  const icon = togglePwdBtn?.querySelector('.material-symbols-outlined');
+  if (icon) icon.textContent = 'visibility';
+}
+
+clearLoginFields();
+window.addEventListener('pageshow', clearLoginFields);
+window.setTimeout(clearLoginFields, 50);
 
 togglePwdBtn?.addEventListener('click', () => {
   const isPwd = pwdInput.type === 'password';
@@ -56,6 +72,7 @@ form?.addEventListener('submit', async (e) => {
     const { token, user } = res.data;
 
     setSession(token, user);
+    clearLoginFields();
     redirectToRoleDashboard(user.role);
   } catch (err) {
     errorBox.textContent = err.message || 'Invalid credentials. Please try again.';

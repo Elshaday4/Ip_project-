@@ -81,12 +81,12 @@
 
         <div id="login-error" class="status-banner error hidden" role="alert"></div>
 
-        <form id="login-form" novalidate>
+        <form id="login-form" autocomplete="off" novalidate>
           <div class="form-group">
             <label for="username" class="form-label">Username or Email</label>
             <div class="input-with-icon">
               <span class="material-symbols-outlined left">badge</span>
-              <input id="username" name="username" type="text" class="form-control" placeholder="e.g. owner, cashier1, manager1" autocomplete="username" required />
+              <input id="username" name="username" type="text" class="form-control" placeholder="e.g. owner, cashier1, manager1" autocomplete="off" required />
             </div>
           </div>
 
@@ -94,7 +94,7 @@
             <label for="password" class="form-label">Password</label>
             <div class="input-with-icon password-wrap">
               <span class="material-symbols-outlined left">lock</span>
-              <input id="password" name="password" type="password" class="form-control" placeholder="Enter your password" autocomplete="current-password" required style="padding-right:40px" />
+              <input id="password" name="password" type="password" class="form-control" placeholder="Enter your password" autocomplete="new-password" required style="padding-right:40px" />
               <button type="button" id="toggle-password" class="password-toggle" aria-label="Show password">
                 <span class="material-symbols-outlined">visibility</span>
               </button>
